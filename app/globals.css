@@ -1588,14 +1588,9 @@ td:first-child b {
   }
 }
 
-/* Acompanhamento por área — fundo lilás na seção e destaque nos cartões */
-.requestDetailModal .requestAreaSection {
-  background: #fcfaff;
-  border-color: #e5d9f2;
-}
-
+/* Acompanhamento por área — destaque aplicado individualmente aos cartões */
 .requestDetailModal .requestAreaCard {
-  background: #fff;
+  background: #fcfaff;
   border: 1px solid #e5d9f2;
   border-left: 3px solid #9b5cdb;
 }
