@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
@@ -1388,22 +1388,262 @@ export default function Home() {
     overlays={
       <>
 {selectedAuditLog&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedAuditLog(null)}}><div className="modal" style={{width:"min(760px,94vw)",maxHeight:"86vh",overflowY:"auto",boxSizing:"border-box"}}><div className="modalHead"><div><p className="eyebrow">DETALHES DA AUDITORIA</p><h2>{selectedAuditLog.action==="INSERT"?"Inclusão":selectedAuditLog.action==="UPDATE"?"Alteração":"Exclusão"} · {selectedAuditLog.table_name.replaceAll("_"," ")}</h2><p>{new Date(selectedAuditLog.created_at).toLocaleString("pt-BR")}</p></div><button className="iconButton" onClick={()=>setSelectedAuditLog(null)} aria-label="Fechar detalhes"><X/></button></div><div className="detailGrid" style={{marginBottom:18}}><div><small>Colaborador</small><b>{selectedAuditLog.actor_name||"Sistema"}</b></div><div><small>E-mail</small><b>{selectedAuditLog.actor_email||"Ação automática"}</b></div><div style={{gridColumn:"1 / -1"}}><small>Registro</small><b style={{fontFamily:"monospace",fontSize:11,overflowWrap:"anywhere"}}>{selectedAuditLog.record_id||"—"}</b></div></div><div style={{display:"grid",gap:10}}>{(()=>{const oldValues=selectedAuditLog.old_values||{};const newValues=selectedAuditLog.new_values||{};const keys=[...new Set([...Object.keys(oldValues),...Object.keys(newValues)])].filter(key=>!["created_at","updated_at"].includes(key));const visibleKeys=(selectedAuditLog.action==="INSERT"?Object.keys(newValues):selectedAuditLog.action==="DELETE"?Object.keys(oldValues):keys.filter(key=>JSON.stringify(oldValues[key])!==JSON.stringify(newValues[key]))).filter(key=>!["created_at","updated_at"].includes(key));const displayValue=(value:any)=>value===null||value===undefined?"—":typeof value==="object"?JSON.stringify(value):String(value);return visibleKeys.length?visibleKeys.map(key=><div key={key} style={{padding:"12px 14px",border:"1px solid #e8e3ef",borderRadius:11,background:"#fcfbfe",display:"grid",gap:7}}><b style={{fontSize:12,color:"#4b3b5f",textTransform:"capitalize"}}>{key.replaceAll("_"," ")}</b>{selectedAuditLog.action==="INSERT"?<div style={{fontSize:13,color:"#454253",overflowWrap:"anywhere"}}><span style={{color:"#7a1bd8",fontWeight:700}}>Novo valor:</span> {displayValue(newValues[key])}</div>:selectedAuditLog.action==="DELETE"?<div style={{fontSize:13,color:"#454253",overflowWrap:"anywhere"}}><span style={{color:"#b42318",fontWeight:700}}>Valor removido:</span> {displayValue(oldValues[key])}</div>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:8}}><div style={{padding:10,borderRadius:8,background:"#f3f3f6",fontSize:13,overflowWrap:"anywhere"}}><small style={{display:"block",color:"#777486",fontWeight:700,marginBottom:4}}>ANTERIOR</small>{displayValue(oldValues[key])}</div><div style={{padding:10,borderRadius:8,background:"#f5edff",fontSize:13,overflowWrap:"anywhere"}}><small style={{display:"block",color:"#7a1bd8",fontWeight:700,marginBottom:4}}>NOVO</small>{displayValue(newValues[key])}</div></div>}</div>):<div className="auditEmpty">Não há campos detalhados neste registro.</div>})()}</div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedAuditLog(null)}>Fechar</button></div></div></div>}
-    {showNewMaterialOrder&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNewMaterialOrder(false)}}><div className="modal orderModal" style={{maxWidth:760}}>
+    {showNewMaterialOrder&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNewMaterialOrder(false)}}><div className="modal orderModal" style={{maxWidth:820}}>
       <style>{`
-        .orderModal .orderItemsHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
-        .orderModal .orderItemsHeader h3{margin:0 0 4px;font-size:15px;font-weight:700;color:#252536}
-        .orderModal .orderItemsHeader p{margin:0;color:#858397;font-size:12px;line-height:1.5}
-        .orderModal .orderItemsList{display:grid;gap:10px}
-        .orderModal .orderItemRow{display:grid;grid-template-columns:minmax(0,1fr) 150px 40px;gap:12px;align-items:end;padding:14px;background:#fcfbfe;border:1px solid #e7e8ef;border-radius:12px}
-        .orderModal .orderItemField{display:grid;gap:7px;min-width:0;color:#565568;font-size:11px;font-weight:700}
-        .orderModal .orderItemControl{display:block;width:100%;height:42px;min-width:0;box-sizing:border-box;padding:0 12px;border:1px solid #e1e2ea;border-radius:9px;background:#fff;color:#292837;font-family:inherit;font-size:13px;font-weight:500;outline:none;transition:border-color .15s,box-shadow .15s}
-        .orderModal .orderItemControl:focus{border-color:#9b5cdb;box-shadow:0 0 0 3px rgba(122,27,216,.10)}
-        .orderModal .orderItemRemove{width:40px;height:42px;display:grid;place-items:center;padding:0;border:1px solid #e7e8ef;border-radius:9px;background:#fff;color:#777487;cursor:pointer}
-        .orderModal .orderItemRemove:hover:not(:disabled){border-color:#e7caca;background:#fff7f7;color:#c03939}
-        .orderModal .orderItemRemove:disabled{opacity:.35;cursor:not-allowed}
-        .orderModal .orderAddItem{white-space:nowrap}
-        @media(max-width:600px){.orderModal .orderItemsHeader{align-items:flex-start;flex-direction:column}.orderModal .orderItemRow{grid-template-columns:minmax(0,1fr) 105px 38px;gap:8px;padding:10px}.orderModal .orderItemRemove{width:38px}}
-      `}</style>
+  /* Identidade visual — Novo pedido de materiais */
+  .orderModal {
+    width:min(820px,calc(100vw - 36px));
+    max-width:820px;
+    max-height:90vh;
+    overflow-y:auto;
+    box-sizing:border-box;
+    padding:26px;
+    border:1px solid #e8def1;
+    border-radius:16px;
+    box-shadow:0 24px 70px rgba(35,20,55,.18);
+  }
+
+  .orderModal > .modalHead {
+    padding:18px 20px;
+    margin-bottom:22px;
+    background:#fcfaff;
+    border:1px solid #e5d9f2;
+    border-radius:12px;
+  }
+
+  .orderModal > .modalHead .eyebrow {
+    color:#8750bd;
+    letter-spacing:1px;
+  }
+
+  .orderModal > .modalHead h2 {
+    margin:5px 0 7px;
+    color:#292438;
+    font-size:21px;
+    letter-spacing:-.4px;
+  }
+
+  .orderModal > .modalHead p:not(.eyebrow) {
+    margin:0;
+    color:#777184;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .orderModal > .formGrid {
+    gap:17px;
+    margin:0;
+  }
+
+  .orderModal > .formGrid label {
+    display:grid;
+    gap:8px;
+    color:#514b60;
+    font-size:12px;
+    font-weight:700;
+  }
+
+  .orderModal > .formGrid input,
+  .orderModal > .formGrid select,
+  .orderModal > .formGrid textarea {
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+    border:1px solid #ded7e8;
+    border-radius:9px;
+    background:#fff;
+    color:#302b3d;
+    font-family:inherit;
+    font-size:13px;
+    transition:border-color .15s,box-shadow .15s;
+  }
+
+  .orderModal > .formGrid input,
+  .orderModal > .formGrid select {
+    min-height:43px;
+    padding:0 12px;
+  }
+
+  .orderModal > .formGrid textarea {
+    min-height:90px;
+    padding:12px;
+    resize:vertical;
+    line-height:1.5;
+  }
+
+  .orderModal > .formGrid input:focus,
+  .orderModal > .formGrid select:focus,
+  .orderModal > .formGrid textarea:focus,
+  .orderModal .orderItemControl:focus {
+    outline:none;
+    border-color:#a66bdd;
+    box-shadow:0 0 0 3px rgba(118,39,200,.09);
+  }
+
+  .orderModal > .formGrid + div {
+    margin-top:22px !important;
+    padding:18px;
+    background:#fcfaff;
+    border:1px solid #e5d9f2;
+    border-radius:14px;
+    box-shadow:inset 3px 0 0 #9b5cdb;
+  }
+
+  .orderModal .orderItemsHeader {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:14px;
+    padding-bottom:14px;
+    border-bottom:1px solid #eee6f5;
+  }
+
+  .orderModal .orderItemsHeader h3 {
+    margin:0 0 4px;
+    color:#54218a;
+    font-size:14px;
+    font-weight:700;
+  }
+
+  .orderModal .orderItemsHeader p {
+    margin:0;
+    color:#82798e;
+    font-size:11px;
+    line-height:1.5;
+  }
+
+  .orderModal .orderAddItem {
+    white-space:nowrap;
+    border-radius:9px;
+    font-weight:700;
+  }
+
+  .orderModal .orderItemsList {
+    display:grid;
+    gap:10px;
+  }
+
+  .orderModal .orderItemRow {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 150px 40px;
+    gap:12px;
+    align-items:end;
+    padding:14px;
+    background:#fff;
+    border:1px solid #e5d9f2;
+    border-left:3px solid #9b5cdb;
+    border-radius:12px;
+  }
+
+  .orderModal .orderItemField {
+    display:grid;
+    gap:7px;
+    min-width:0;
+    color:#514b60;
+    font-size:11px;
+    font-weight:700;
+  }
+
+  .orderModal .orderItemControl {
+    display:block;
+    width:100%;
+    height:42px;
+    min-width:0;
+    box-sizing:border-box;
+    padding:0 12px;
+    border:1px solid #ded7e8;
+    border-radius:9px;
+    background:#fff;
+    color:#302b3d;
+    font-family:inherit;
+    font-size:13px;
+    font-weight:500;
+    outline:none;
+    transition:border-color .15s,box-shadow .15s;
+  }
+
+  .orderModal .orderItemRemove {
+    width:40px;
+    height:42px;
+    display:grid;
+    place-items:center;
+    padding:0;
+    border:1px solid #e5d9f2;
+    border-radius:9px;
+    background:#fff;
+    color:#777487;
+    cursor:pointer;
+  }
+
+  .orderModal .orderItemRemove:hover:not(:disabled) {
+    border-color:#e7caca;
+    background:#fff7f7;
+    color:#c03939;
+  }
+
+  .orderModal .orderItemRemove:disabled {
+    opacity:.35;
+    cursor:not-allowed;
+  }
+
+  .orderModal .modalActions {
+    display:flex;
+    justify-content:flex-end;
+    gap:10px;
+    margin-top:22px;
+    padding-top:18px;
+    border-top:1px solid #eee8f3;
+  }
+
+  @media(max-width:700px) {
+    .orderModal {
+      width:calc(100vw - 24px);
+      max-height:92vh;
+      padding:16px;
+    }
+
+    .orderModal > .modalHead {
+      padding:15px;
+      margin-bottom:18px;
+    }
+
+    .orderModal > .modalHead h2 {
+      font-size:18px;
+    }
+
+    .orderModal > .formGrid {
+      gap:13px;
+    }
+
+    .orderModal > .formGrid + div {
+      padding:13px;
+    }
+
+    .orderModal .orderItemsHeader {
+      align-items:flex-start;
+      flex-direction:column;
+    }
+
+    .orderModal .orderItemRow {
+      grid-template-columns:minmax(0,1fr) 105px 38px;
+      gap:8px;
+      padding:10px;
+    }
+
+    .orderModal .orderItemRemove {
+      width:38px;
+    }
+
+    .orderModal .modalActions {
+      flex-wrap:wrap;
+    }
+
+    .orderModal .modalActions button {
+      flex:1;
+    }
+  }
+`}</style>
       <div className="modalHead"><div><p className="eyebrow">NOVA SOLICITAÇÃO DE SUPRIMENTOS</p><h2>Novo pedido de materiais</h2><p>O pedido seguirá para aprovação do gestor e, depois, para aprovação do estoque.</p></div><button type="button" className="iconButton" onClick={()=>setShowNewMaterialOrder(false)}><X/></button></div>
       <div className="formGrid"><label>Área solicitante<select value={orderAreaId} onChange={e=>setOrderAreaId(e.target.value)}>{myOrderAreas.map(area=><option key={area.id} value={area.id}>{area.name}</option>)}</select></label><label>Data necessária<input type="date" value={orderNeededBy} onChange={e=>setOrderNeededBy(e.target.value)} min={new Date().toISOString().slice(0,10)}/></label><label className="full">Finalidade do pedido<textarea rows={3} value={orderPurpose} onChange={e=>setOrderPurpose(e.target.value)} placeholder="Explique para qual ação, campanha ou necessidade os materiais serão utilizados..."/></label></div>
       <div style={{marginTop:20}}>
@@ -1483,7 +1723,185 @@ export default function Home() {
       {movementForm.movement_type==="ajuste"&&<div className="notice" style={{marginTop:12}}>Informe o saldo físico total encontrado na contagem. O sistema calculará e registrará automaticamente a diferença.</div>}
       <div className="modalActions"><button className="secondary" onClick={()=>{setShowStockMovement(false);setMovementError("");}}>Cancelar</button><button className="primary" onClick={createStockMovement} disabled={stockSaving||!movementForm.material_id||movementForm.quantity===""}>{stockSaving?"Registrando...":"Registrar movimentação"}</button></div>
     </div></div>}
-    {showNew&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNew(false)}}><div className="modal"><div className="modalHead"><div><h2>Nova solicitação</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da solicitação<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
+    {showNew&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNew(false)}}><div className="modal newRequestModal">
+<style>{`
+  /* Identidade visual — Nova solicitação */
+  .newRequestModal {
+    width:min(820px,calc(100vw - 36px));
+    max-width:820px;
+    max-height:90vh;
+    overflow-y:auto;
+    box-sizing:border-box;
+    padding:26px;
+    border:1px solid #e8def1;
+    border-radius:16px;
+    box-shadow:0 24px 70px rgba(35,20,55,.18);
+  }
+
+  .newRequestModal > .modalHead {
+    padding:18px 20px;
+    margin-bottom:22px;
+    background:#fcfaff;
+    border:1px solid #e5d9f2;
+    border-radius:12px;
+  }
+
+  .newRequestModal > .modalHead h2 {
+    margin:0 0 7px;
+    color:#292438;
+    font-size:21px;
+    letter-spacing:-.4px;
+  }
+
+  .newRequestModal > .modalHead p {
+    margin:0;
+    color:#777184;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .newRequestModal > .formGrid {
+    gap:17px;
+  }
+
+  .newRequestModal .formGrid > label {
+    display:grid;
+    gap:8px;
+    color:#514b60;
+    font-size:12px;
+    font-weight:700;
+  }
+
+  .newRequestModal .formGrid input,
+  .newRequestModal .formGrid select,
+  .newRequestModal .formGrid textarea {
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+    border:1px solid #ded7e8;
+    border-radius:9px;
+    background:#fff;
+    color:#302b3d;
+    font-family:inherit;
+    font-size:13px;
+    transition:border-color .15s,box-shadow .15s;
+  }
+
+  .newRequestModal .formGrid input,
+  .newRequestModal .formGrid select {
+    min-height:43px;
+    padding:0 12px;
+  }
+
+  .newRequestModal .formGrid textarea {
+    padding:12px;
+    line-height:1.5;
+  }
+
+  .newRequestModal .formGrid input:focus,
+  .newRequestModal .formGrid select:focus,
+  .newRequestModal .formGrid textarea:focus {
+    outline:none;
+    border-color:#a66bdd;
+    box-shadow:0 0 0 3px rgba(118,39,200,.09);
+  }
+
+  /* Seção de áreas responsáveis */
+  .newRequestModal .newRequestAreas {
+    padding:18px !important;
+    border:1px solid #e5d9f2 !important;
+    border-radius:14px !important;
+    background:#fcfaff !important;
+    box-shadow:inset 3px 0 0 #9b5cdb !important;
+  }
+
+  .newRequestModal .newRequestAreas > div:first-child b {
+    color:#54218a !important;
+    font-size:13px;
+  }
+
+  .newRequestModal .newRequestAreas > div:first-child small {
+    color:#82798e !important;
+    font-size:11px;
+    line-height:1.5;
+  }
+
+  .newRequestModal .newRequestAreas > div:last-child > div {
+    border:1px solid #e5d9f2 !important;
+    border-left:3px solid #9b5cdb !important;
+    border-radius:12px !important;
+    background:#fff !important;
+    padding:14px !important;
+    box-shadow:0 2px 7px rgba(50,25,75,.025);
+  }
+
+  .newRequestModal .newRequestAreas label {
+    display:grid;
+    gap:7px;
+    color:#514b60;
+    font-size:11px;
+    font-weight:700;
+  }
+
+  .newRequestModal .newRequestAreas small {
+    color:#82798e;
+    font-size:10px;
+    line-height:1.5;
+  }
+
+  .newRequestModal .newRequestAreas button.secondary {
+    border-radius:9px;
+    font-weight:700;
+  }
+
+  /* Rodapé e ações */
+  .newRequestModal > .modalActions {
+    display:flex;
+    justify-content:flex-end;
+    gap:10px;
+    margin-top:22px;
+    padding-top:18px;
+    border-top:1px solid #eee8f3;
+  }
+
+  @media(max-width:700px) {
+    .newRequestModal {
+      width:calc(100vw - 24px);
+      max-height:92vh;
+      padding:16px;
+    }
+
+    .newRequestModal > .modalHead {
+      padding:15px;
+      margin-bottom:18px;
+    }
+
+    .newRequestModal > .modalHead h2 {
+      font-size:18px;
+    }
+
+    .newRequestModal > .formGrid {
+      gap:13px;
+    }
+
+    .newRequestModal .newRequestAreas {
+      padding:13px !important;
+    }
+
+    .newRequestModal .newRequestAreas > div:last-child > div {
+      grid-template-columns:minmax(0,1fr) !important;
+      gap:12px !important;
+    }
+
+    .newRequestModal > .modalActions {
+      flex-wrap:wrap;
+    }
+
+    .newRequestModal > .modalActions button {
+      flex:1;
+    }
+  }
+`}</style><div className="modalHead"><div><h2>Nova solicitação</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da solicitação<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full newRequestAreas" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:12,flexWrap:"wrap"}}>
     <div><b style={{display:"flex",alignItems:"center",gap:8,color:"#54218a"}}><span style={{width:8,height:8,borderRadius:99,background:"#7a1bd8",boxShadow:"0 0 0 4px #f0e4ff"}}/>Áreas responsáveis</b><small style={{display:"block",marginTop:6,color:"#746582"}}>Adicione as áreas e defina um responsável para cada uma.</small></div>
     <button type="button" className="secondary" onClick={()=>{const nextArea=areas.find(area=>!formAreaIds.includes(area.id));if(nextArea)void toggleFormArea(nextArea.id,true);}} disabled={formAreaIds.length>=areas.length} style={{whiteSpace:"nowrap",background:"#f3e9ff",border:"1px solid #dfc8f5",color:"#7020c5"}}><Plus size={15}/> Adicionar área</button>
@@ -1692,7 +2110,7 @@ export default function Home() {
       {dataError&&<div className="errorBox requestDetailError">{dataError}</div>}
     </div></div>}
       </>}>
-    <div>
+    <div className="content">
       {dataError&&<div className="errorBanner"><span>{dataError}</span><button onClick={()=>session?.user&&loadData(session.user)}>Tentar novamente</button></div>}
         {commentNotice&&<div className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:16}}><span style={{display:"flex",alignItems:"center",gap:8}}><Bell size={16}/>{commentNotice}</span><button className="textButton" onClick={()=>setCommentNotice("")}>Fechar</button></div>}
         <style>{`.dashFilterNote{margin:12px 0 0;padding:10px 12px;border-radius:9px;background:#fff9eb;color:#8a641c;font-size:11px;line-height:1.5}`}</style>
