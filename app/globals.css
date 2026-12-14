@@ -5,7 +5,7 @@
 @media(max-width:1050px){.sidebar{width:220px}.content{padding:25px}.stats{grid-template-columns:repeat(2,1fr)}.gridMain{grid-template-columns:1fr}}
 @media(max-width:700px){.sidebar{position:fixed;z-index:20;left:-270px;top:0;bottom:0;width:260px;transition:left .2s}.sidebar.open{left:0}.closeMenu,.menuButton{display:block}.topbar{padding:0 16px}.crumb{margin-right:auto;margin-left:12px}.online{display:none}.content{padding:22px 15px}.pageHeading{align-items:flex-start;gap:15px;flex-direction:column}.pageHeading h1{font-size:23px}.stats{gap:9px}.statCard{padding:12px;gap:9px}.statIcon{width:32px;height:32px}.statCard strong{font-size:19px}.statCard small{font-size:9px}.panel{padding:14px}.formGrid{grid-template-columns:1fr}.formGrid .full{grid-column:auto}.toolbar{align-items:flex-start;gap:10px;flex-direction:column}.search{width:100%}.timelineItem{gap:9px}.timelineItem .status{font-size:8px}.detailGrid{grid-template-columns:1fr 1fr}}
 
-/* AutenticaÃƒÂ§ÃƒÂ£o Supabase */
+/* Autenticação Supabase */
 .authScreen{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(135deg,#f7f5f9,#f0edf4)}
 .authCard{width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:16px;padding:34px;box-shadow:0 18px 60px #251b3210;display:flex;flex-direction:column;gap:14px}
 .authBrand{display:flex;align-items:center;gap:11px;margin-bottom:18px}.authBrand b{display:block;font:800 17px Lato;letter-spacing:1.5px}.authBrand small{display:block;font-size:9px;letter-spacing:1.1px;color:var(--muted);margin-top:2px}
@@ -15,7 +15,7 @@
 .requestDetailModal{width:min(1080px,calc(100vw - 48px));max-height:calc(100vh - 40px);padding:30px 34px;box-sizing:border-box}
 @media(max-width:700px){.requestDetailModal{width:calc(100vw - 20px);max-height:calc(100vh - 20px);padding:20px 16px}}
 
-/* Central de notificaÃƒÂ§ÃƒÂµes */
+/* Central de notificações */
 .topbar{position:relative;z-index:5}
 .notificationWrap{position:relative;display:flex;align-items:center}
 .notificationBell{position:relative;width:38px;height:38px;border:1px solid #ece8f1;border-radius:10px;background:#fff;color:#6f6878;display:grid;place-items:center;transition:background .15s,border-color .15s,color .15s}
@@ -67,7 +67,7 @@
   height: 56px;
 }
 
-/* RodapÃƒÂ© institucional */
+/* Rodapé institucional */
 .appFooter {
   display: flex;
   align-items: center;
@@ -211,7 +211,7 @@ button, input, select, textarea {
   color: #FFFFFF;
 }
 
-/* ÃREA PRINCIPAL E CABEÃ‡ALHO */
+/* ÁREA PRINCIPAL E CABEÇALHO */
 
 .main {
   background: transparent;
@@ -236,7 +236,7 @@ button, input, select, textarea {
   color: #777181;
 }
 
-/* SUPERFÃCIES */
+/* SUPERFÍCIES */
 
 .panel,
 .statCard,
@@ -274,7 +274,7 @@ button, input, select, textarea {
   color: #898293;
 }
 
-/* BOTÃ•ES */
+/* BOTÕES */
 
 .primary,
 button.primary {
@@ -309,7 +309,7 @@ button.primary:hover {
   color: var(--premium-purple);
 }
 
-/* FORMULÃRIOS */
+/* FORMULÁRIOS */
 
 input,
 select,
@@ -358,7 +358,7 @@ td:first-child b {
   color: var(--premium-purple);
 }
 
-/* GRÃFICOS E INDICADORES */
+/* GRÁFICOS E INDICADORES */
 
 .track,
 .reportBarTrack {
@@ -370,7 +370,7 @@ td:first-child b {
   background: linear-gradient(90deg, #A65BEA, #7620C7);
 }
 
-/* NOTIFICAÃ‡Ã•ES */
+/* NOTIFICAÇÕES */
 
 .notificationBell {
   border-color: #EAE3F0;
@@ -405,7 +405,7 @@ td:first-child b {
   box-shadow: 0 24px 80px rgba(20, 10, 30, .22);
 }
 
-/* RODAPÃ‰ */
+/* RODAPÉ */
 
 .appFooter {
   border-top-color: #E9E3EE;
@@ -434,7 +434,7 @@ td:first-child b {
   color: #281936;
 }
 
-/* MICROINTERAÃ‡Ã•ES */
+/* MICROINTERAÇÕES */
 
 @media (prefers-reduced-motion: no-preference) {
   .pageHeading,
