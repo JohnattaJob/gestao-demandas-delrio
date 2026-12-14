@@ -261,21 +261,32 @@ export default function Dashboard({
           <div className="panelHead">
             <div>
               <h3>Distribuição por área</h3>
-              <p>Volume de solicitações no período</p>
+              <p>Volume de solicita&#xE7;&#xF5;es abertas no per&#xED;odo</p>
             </div>
           </div>
           <div className="areaBars">
-            {areaNames.map(area => {
-              const total = dashboardTasks.filter(task => task.area === area).length;
-              return (
-                <div className="barRow" key={area}>
-                  <div><span>{area}</span><b>{total}</b></div>
-                  <div className="track">
-                    <i style={{ width: `${dashboardTasks.length ? total / dashboardTasks.length * 100 : 0}%` }} />
-                  </div>
-                </div>
+            {(() => {
+              const tarefasAbertas = dashboardTasks.filter(
+                task => task.status !== "Concluída" && task.status !== "Cancelada"
               );
-            })}
+
+              const totalAbertas = tarefasAbertas.length;
+
+              return areaNames.map(area => {
+                const total = tarefasAbertas.filter(
+                  task => task.area === area
+                ).length;
+
+                return (
+                  <div className="barRow" key={area}>
+                    <div><span>{area}</span><b>{total}</b></div>
+                    <div className="track">
+                      <i style={{ width: `${totalAbertas ? (total / totalAbertas) * 100 : 0}%` }} />
+                    </div>
+                  </div>
+                );
+              });
+            })()}
           </div>
         </div>
       </div>
@@ -290,36 +301,178 @@ export default function Dashboard({
         </div>
 
         {!requestsByOwner.length ? (
-          <div className="emptyTable">Ainda não há solicitações atribuídas a colaboradores.</div>
+          <div className="emptyTable">
+            Ainda n&#xE3;o h&#xE1; solicita&#xE7;&#xF5;es atribu&#xED;das a colaboradores.
+          </div>
         ) : (
-          <div className="tableWrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Colaborador responsável</th>
-                  <th>Total atribuídas</th>
-                  <th>Em andamento</th>
-                  <th>Concluídas</th>
-                  <th>Atrasadas</th>
-                  <th>Canceladas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dashboardOwnerItems.map(person => (
-                  <tr key={person.id}>
-                    <td><b>{person.name}</b></td>
-                    <td><b>{person.total}</b></td>
-                    <td>{person.inProgress}</td>
-                    <td>{person.done}</td>
-                    <td>{person.late}</td>
-                    <td>{person.cancelled}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ display: "grid", gap: 12 }}>
+            {dashboardOwnerItems.map(person => {
+              const initials = (person.name || "Colaborador")
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map(part => part[0])
+                .join("")
+                .toUpperCase() || "CO";
+
+              const metrics = [
+                {
+                  label: "Em andamento",
+                  value: person.inProgress,
+                  color: "#7627b8",
+                  background: "#f4edfa"
+                },
+                {
+                  label: "Conclu\u00eddas",
+                  value: person.done,
+                  color: "#268653",
+                  background: "#edf8f1"
+                },
+                {
+                  label: "Atrasadas",
+                  value: person.late,
+                  color: "#cf5149",
+                  background: "#fff1ef"
+                },
+                {
+                  label: "Canceladas",
+                  value: person.cancelled,
+                  color: "#777985",
+                  background: "#f1f1f3"
+                }
+              ];
+
+              return (
+                <div
+                  key={person.id}
+                  style={{
+                    border: "1px solid #eee9f2",
+                    borderRadius: 12,
+                    padding: 15,
+                    background: "#fff",
+                    display: "grid",
+                    gap: 14
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      minWidth: 0
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        minWidth: 44,
+                        borderRadius: "50%",
+                        background: "#eee5f8",
+                        color: "#7027ae",
+                        display: "grid",
+                        placeItems: "center",
+                        fontSize: 13,
+                        fontWeight: 800
+                      }}
+                    >
+                      {initials}
+                    </div>
+
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <strong
+                        style={{
+                          display: "block",
+                          color: "#30303a",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        {person.name || "Colaborador"}
+                      </strong>
+
+                      <span
+                        style={{
+                          display: "block",
+                          color: "#92909b",
+                          fontSize: 10,
+                          marginTop: 4
+                        }}
+                      >
+                        Respons&#xE1;vel pela execu&#xE7;&#xE3;o
+                      </span>
+                    </div>
+
+                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                      <strong
+                        style={{
+                          display: "block",
+                          fontSize: 22,
+                          lineHeight: 1.1,
+                          color: "#7027ae",
+                          fontWeight: 800
+                        }}
+                      >
+                        {person.total}
+                      </strong>
+
+                      <span style={{ color: "#92909b", fontSize: 9 }}>
+                        Solicita&#xE7;&#xF5;es
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
+                      gap: 8
+                    }}
+                  >
+                    {metrics.map(metric => (
+                      <div
+                        key={metric.label}
+                        style={{
+                          background: metric.background,
+                          borderRadius: 9,
+                          padding: "10px 11px",
+                          minWidth: 0
+                        }}
+                      >
+                        <strong
+                          style={{
+                            display: "block",
+                            fontSize: 18,
+                            lineHeight: 1.2,
+                            color: metric.color,
+                            fontWeight: 800
+                          }}
+                        >
+                          {metric.value}
+                        </strong>
+
+                        <span
+                          style={{
+                            display: "block",
+                            fontSize: 9,
+                            color: "#777581",
+                            marginTop: 4
+                          }}
+                        >
+                          {metric.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
-
         {requestsByOwner.length > 0 && (
           <Pagination {...dashboardOwnersPagination} />
         )}
