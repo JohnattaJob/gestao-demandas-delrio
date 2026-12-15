@@ -97,6 +97,7 @@ export default function Home() {
   const [requestStartDate,setRequestStartDate] = useState("");
   const [requestEndDate,setRequestEndDate] = useState("");
   const [requestOnlyOpen,setRequestOnlyOpen] = useState(false);
+  const [requestPeriod,setRequestPeriod] = useState("all");
   const [scheduleOwnerFilter,setScheduleOwnerFilter] = useState("Todos");
   const [scheduleAreaFilter,setScheduleAreaFilter] = useState("Todas");
   const [scheduleStatusFilter,setScheduleStatusFilter] = useState("Todos");
@@ -572,7 +573,7 @@ export default function Home() {
   useEffect(() => { setDeleteConfirm(false); setCompleteConfirm(false); setListPage("comments",1); }, [selected?.id]);
   useEffect(() => { setListPage("orderItems",1); setListPage("orderHistory",1); },[selectedMaterialOrder]);
   useEffect(() => { setListPage("memberTasks",1); },[selectedMember?.id]);
-  useEffect(() => { setListPagination(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,page:1}]))); },[search,requestUserFilter,requestStatusFilter,requestStartDate,requestEndDate,requestOnlyOpen,scheduleOwnerFilter,scheduleAreaFilter,scheduleStatusFilter,schedulePeriod,scheduleStartDate,scheduleEndDate,stockSearch,stockReportMaterial,stockReportType,stockReportStart,stockReportEnd,reportDateMode,reportPeriod,reportStartDate,reportEndDate,reportAreaFilter,reportOwnerFilter,reportStatusFilter,auditSearch,auditActorFilter,auditModuleFilter,auditActionFilter,auditStartDate,auditEndDate,memberTaskStatus,ordersStartDate,ordersEndDate]);
+  useEffect(() => { setListPagination(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,page:1}]))); },[search,requestUserFilter,requestStatusFilter,requestPeriod,requestStartDate,requestEndDate,requestOnlyOpen,scheduleOwnerFilter,scheduleAreaFilter,scheduleStatusFilter,schedulePeriod,scheduleStartDate,scheduleEndDate,stockSearch,stockReportMaterial,stockReportType,stockReportStart,stockReportEnd,reportDateMode,reportPeriod,reportStartDate,reportEndDate,reportAreaFilter,reportOwnerFilter,reportStatusFilter,auditSearch,auditActorFilter,auditModuleFilter,auditActionFilter,auditStartDate,auditEndDate,memberTaskStatus,ordersStartDate,ordersEndDate]);
 
 
   useEffect(() => {
@@ -621,6 +622,46 @@ export default function Home() {
   }
   async function signOut() { if (supabase) await supabase.auth.signOut(); setTasks([]); setMembers([]); setProfile(null); }
 
+  const requestDateRange = useMemo(() => {
+    const now = new Date();
+
+    const localDate = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+
+    if (requestPeriod === "month") {
+      return {
+        start: localDate(new Date(now.getFullYear(),now.getMonth(),1)),
+        end: localDate(new Date(now.getFullYear(),now.getMonth()+1,0))
+      };
+    }
+
+    if (requestPeriod === "30" || requestPeriod === "90") {
+      const start = new Date(now);
+      start.setDate(start.getDate() - (requestPeriod === "30" ? 29 : 89));
+
+      return {
+        start: localDate(start),
+        end: localDate(now)
+      };
+    }
+
+    if (requestPeriod === "year") {
+      return {
+        start: `${now.getFullYear()}-01-01`,
+        end: `${now.getFullYear()}-12-31`
+      };
+    }
+
+    if (requestPeriod === "custom") {
+      return {
+        start: requestStartDate,
+        end: requestEndDate
+      };
+    }
+
+    return { start: "", end: "" };
+  },[requestPeriod,requestStartDate,requestEndDate]);
+
   const filtered = useMemo(() => tasks.filter(t => {
     const matchesSearch = [t.title,t.owner,t.area,t.status,String(t.protocol),...t.areaAssignments.flatMap(a=>[a.area,a.owner,a.status])].join(" ").toLowerCase().includes(search.toLowerCase());
     const matchesUser = requestUserFilter === "Todos"
@@ -629,8 +670,8 @@ export default function Home() {
     const matchesStatus = requestStatusFilter === "Todos" || t.status === requestStatusFilter;
 
     const requestDate = String(t.created || "").slice(0, 10);
-    const matchesStartDate = !requestStartDate || (!!requestDate && requestDate >= requestStartDate);
-    const matchesEndDate = !requestEndDate || (!!requestDate && requestDate <= requestEndDate);
+    const matchesStartDate = !requestDateRange.start || (!!requestDate && requestDate >= requestDateRange.start);
+    const matchesEndDate = !requestDateRange.end || (!!requestDate && requestDate <= requestDateRange.end);
     const matchesOpen = !requestOnlyOpen || !/(conclu|cancel)/i.test(t.status);
     return matchesSearch
       && matchesUser
@@ -638,7 +679,7 @@ export default function Home() {
       && matchesStartDate
       && matchesEndDate
       && matchesOpen;
-  }),[tasks,search,requestUserFilter,requestStatusFilter,requestStartDate,requestEndDate,requestOnlyOpen]);
+  }),[tasks,search,requestUserFilter,requestStatusFilter,requestDateRange,requestOnlyOpen]);
   const requestUsers = useMemo(() => {
     const unique = new Map<string,string>();
     tasks.forEach(task => task.areaAssignments.forEach(a=>{if(a.ownerId)unique.set(a.ownerId,a.owner);}));
@@ -1821,184 +1862,7 @@ export default function Home() {
       <div className="modalActions"><button className="secondary" onClick={()=>{setShowStockMovement(false);setMovementError("");}}>Cancelar</button><button className="primary" onClick={createStockMovement} disabled={stockSaving||!movementForm.material_id||movementForm.quantity===""}>{stockSaving?"Registrando...":"Registrar movimentação"}</button></div>
     </div></div>}
     {showNew&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNew(false)}}><div className="modal newRequestModal">
-<style>{`
-  /* Identidade visual — Nova solicitação */
-  .newRequestModal {
-    width:min(820px,calc(100vw - 36px));
-    max-width:820px;
-    max-height:90vh;
-    overflow-y:auto;
-    box-sizing:border-box;
-    padding:26px;
-    border:1px solid #e8def1;
-    border-radius:16px;
-    box-shadow:0 24px 70px rgba(35,20,55,.18);
-  }
-
-  .newRequestModal > .modalHead {
-    padding:18px 20px;
-    margin-bottom:22px;
-    background:#fcfaff;
-    border:1px solid #e5d9f2;
-    border-radius:12px;
-  }
-
-  .newRequestModal > .modalHead h2 {
-    margin:0 0 7px;
-    color:#292438;
-    font-size:21px;
-    letter-spacing:-.4px;
-  }
-
-  .newRequestModal > .modalHead p {
-    margin:0;
-    color:#777184;
-    font-size:12px;
-    line-height:1.6;
-  }
-
-  .newRequestModal > .formGrid {
-    gap:17px;
-  }
-
-  .newRequestModal .formGrid > label {
-    display:grid;
-    gap:8px;
-    color:#514b60;
-    font-size:12px;
-    font-weight:700;
-  }
-
-  .newRequestModal .formGrid input,
-  .newRequestModal .formGrid select,
-  .newRequestModal .formGrid textarea {
-    width:100%;
-    min-width:0;
-    box-sizing:border-box;
-    border:1px solid #ded7e8;
-    border-radius:9px;
-    background:#fff;
-    color:#302b3d;
-    font-family:inherit;
-    font-size:13px;
-    transition:border-color .15s,box-shadow .15s;
-  }
-
-  .newRequestModal .formGrid input,
-  .newRequestModal .formGrid select {
-    min-height:43px;
-    padding:0 12px;
-  }
-
-  .newRequestModal .formGrid textarea {
-    padding:12px;
-    line-height:1.5;
-  }
-
-  .newRequestModal .formGrid input:focus,
-  .newRequestModal .formGrid select:focus,
-  .newRequestModal .formGrid textarea:focus {
-    outline:none;
-    border-color:#a66bdd;
-    box-shadow:0 0 0 3px rgba(118,39,200,.09);
-  }
-
-  /* Seção de áreas responsáveis */
-  .newRequestModal .newRequestAreas {
-    padding:18px !important;
-    border:1px solid #e5d9f2 !important;
-    border-radius:14px !important;
-    background:#fcfaff !important;
-    box-shadow:inset 3px 0 0 #9b5cdb !important;
-  }
-
-  .newRequestModal .newRequestAreas > div:first-child b {
-    color:#54218a !important;
-    font-size:13px;
-  }
-
-  .newRequestModal .newRequestAreas > div:first-child small {
-    color:#82798e !important;
-    font-size:11px;
-    line-height:1.5;
-  }
-
-  .newRequestModal .newRequestAreas > div:last-child > div {
-    border:1px solid #e5d9f2 !important;
-    border-left:3px solid #9b5cdb !important;
-    border-radius:12px !important;
-    background:#fff !important;
-    padding:14px !important;
-    box-shadow:0 2px 7px rgba(50,25,75,.025);
-  }
-
-  .newRequestModal .newRequestAreas label {
-    display:grid;
-    gap:7px;
-    color:#514b60;
-    font-size:11px;
-    font-weight:700;
-  }
-
-  .newRequestModal .newRequestAreas small {
-    color:#82798e;
-    font-size:10px;
-    line-height:1.5;
-  }
-
-  .newRequestModal .newRequestAreas button.secondary {
-    border-radius:9px;
-    font-weight:700;
-  }
-
-  /* Rodapé e ações */
-  .newRequestModal > .modalActions {
-    display:flex;
-    justify-content:flex-end;
-    gap:10px;
-    margin-top:22px;
-    padding-top:18px;
-    border-top:1px solid #eee8f3;
-  }
-
-  @media(max-width:700px) {
-    .newRequestModal {
-      width:calc(100vw - 24px);
-      max-height:92vh;
-      padding:16px;
-    }
-
-    .newRequestModal > .modalHead {
-      padding:15px;
-      margin-bottom:18px;
-    }
-
-    .newRequestModal > .modalHead h2 {
-      font-size:18px;
-    }
-
-    .newRequestModal > .formGrid {
-      gap:13px;
-    }
-
-    .newRequestModal .newRequestAreas {
-      padding:13px !important;
-    }
-
-    .newRequestModal .newRequestAreas > div:last-child > div {
-      grid-template-columns:minmax(0,1fr) !important;
-      gap:12px !important;
-    }
-
-    .newRequestModal > .modalActions {
-      flex-wrap:wrap;
-    }
-
-    .newRequestModal > .modalActions button {
-      flex:1;
-    }
-  }
-`}</style><div className="modalHead"><div><h2>Nova solicitação</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da solicitação<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full newRequestAreas" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
+<div className="modalHead"><div><h2>Nova solicitação</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da solicitação<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full newRequestAreas" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:12,flexWrap:"wrap"}}>
     <div><b style={{display:"flex",alignItems:"center",gap:8,color:"#54218a"}}><span style={{width:8,height:8,borderRadius:99,background:"#7a1bd8",boxShadow:"0 0 0 4px #f0e4ff"}}/>Áreas responsáveis</b><small style={{display:"block",marginTop:6,color:"#746582"}}>Adicione as áreas e defina um responsável para cada uma.</small></div>
     <button type="button" className="secondary" onClick={()=>{const nextArea=areas.find(area=>!formAreaIds.includes(area.id));if(nextArea)void toggleFormArea(nextArea.id,true);}} disabled={formAreaIds.length>=areas.length} style={{whiteSpace:"nowrap",background:"#f3e9ff",border:"1px solid #dfc8f5",color:"#7020c5"}}><Plus size={15}/> Adicionar área</button>
@@ -2245,13 +2109,15 @@ export default function Home() {
           onRequestStartDateChange={setRequestStartDate}
           requestEndDate={requestEndDate}
           onRequestEndDateChange={setRequestEndDate}
+          requestPeriod={requestPeriod}
+          onRequestPeriodChange={setRequestPeriod}
           requestOnlyOpen={requestOnlyOpen}
           onRequestOnlyOpenChange={setRequestOnlyOpen}
           requestUsers={requestUsers}
           hasUnassigned={tasks.some(t=>t.areaAssignments.length>0&&t.areaAssignments.every(a=>!a.ownerId))}
           filtered={filtered}
           unreadCounts={unreadCounts}
-          onClearFilters={()=>{setSearch("");setRequestUserFilter("Todos");setRequestStatusFilter("Todos");setRequestStartDate("");setRequestEndDate("");setRequestOnlyOpen(false)}}
+          onClearFilters={()=>{setSearch("");setRequestUserFilter("Todos");setRequestStatusFilter("Todos");setRequestPeriod("all");setRequestStartDate("");setRequestEndDate("");setRequestOnlyOpen(false)}}
           onNewRequest={()=>setShowNew(true)}
           onSelectTask={setSelected}
           pagination={paginationProps("requests",filtered.length)}
