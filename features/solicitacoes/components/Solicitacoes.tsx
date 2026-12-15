@@ -27,6 +27,12 @@ type SolicitacoesProps = {
   onRequestUserFilterChange: (value: string) => void;
   requestStatusFilter: Status | "Todos";
   onRequestStatusFilterChange: (value: Status | "Todos") => void;
+  requestStartDate: string;
+  onRequestStartDateChange: (value: string) => void;
+  requestEndDate: string;
+  onRequestEndDateChange: (value: string) => void;
+  requestOnlyOpen: boolean;
+  onRequestOnlyOpenChange: (value: boolean) => void;
   requestUsers: RequestUser[];
   hasUnassigned: boolean;
   filtered: Task[];
@@ -53,6 +59,12 @@ export default function Solicitacoes({
   onRequestUserFilterChange,
   requestStatusFilter,
   onRequestStatusFilterChange,
+  requestStartDate,
+  onRequestStartDateChange,
+  requestEndDate,
+  onRequestEndDateChange,
+  requestOnlyOpen,
+  onRequestOnlyOpenChange,
   requestUsers,
   hasUnassigned,
   filtered,
@@ -143,7 +155,7 @@ export default function Solicitacoes({
 
         .requestFilterGrid {
           display: grid;
-          grid-template-columns: minmax(0,1.4fr) minmax(190px,.85fr) minmax(190px,.85fr);
+          grid-template-columns: repeat(3,minmax(0,1fr));
           gap: 14px;
           align-items: end;
         }
@@ -326,9 +338,59 @@ export default function Solicitacoes({
               ))}
             </select>
           </div>
+          <div className="requestFilterField">
+            <label htmlFor="request-start-date">Data inicial de abertura</label>
+            <input
+              id="request-start-date"
+              type="date"
+              className="requestFilterControl"
+              value={requestStartDate}
+              max={requestEndDate || undefined}
+              onChange={(event) => onRequestStartDateChange(event.target.value)}
+            />
+          </div>
+
+          <div className="requestFilterField">
+            <label htmlFor="request-end-date">Data final de abertura</label>
+            <input
+              id="request-end-date"
+              type="date"
+              className="requestFilterControl"
+              value={requestEndDate}
+              min={requestStartDate || undefined}
+              onChange={(event) => onRequestEndDateChange(event.target.value)}
+            />
+          </div>
         </div>
 
         <div className="requestFilterBottom">
+          <label
+            htmlFor="request-only-open"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 9,
+              cursor: "pointer",
+              color: "#565568",
+              fontSize: 12,
+              fontWeight: 600
+            }}
+          >
+            <input
+              id="request-only-open"
+              type="checkbox"
+              checked={requestOnlyOpen}
+              onChange={(event) => onRequestOnlyOpenChange(event.target.checked)}
+              style={{
+                width: 16,
+                height: 16,
+                accentColor: "#7a1bd8",
+                cursor: "pointer"
+              }}
+            />
+            Somente solicitações em aberto
+          </label>
+
           <span>
             <strong>{filtered.length}</strong> registro(s) encontrado(s)
           </span>

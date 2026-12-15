@@ -94,6 +94,9 @@ export default function Home() {
   const [search,setSearch] = useState("");
   const [requestUserFilter,setRequestUserFilter] = useState("Todos");
   const [requestStatusFilter,setRequestStatusFilter] = useState<Status|"Todos">("Todos");
+  const [requestStartDate,setRequestStartDate] = useState("");
+  const [requestEndDate,setRequestEndDate] = useState("");
+  const [requestOnlyOpen,setRequestOnlyOpen] = useState(false);
   const [scheduleOwnerFilter,setScheduleOwnerFilter] = useState("Todos");
   const [scheduleAreaFilter,setScheduleAreaFilter] = useState("Todas");
   const [scheduleStatusFilter,setScheduleStatusFilter] = useState("Todos");
@@ -569,7 +572,7 @@ export default function Home() {
   useEffect(() => { setDeleteConfirm(false); setCompleteConfirm(false); setListPage("comments",1); }, [selected?.id]);
   useEffect(() => { setListPage("orderItems",1); setListPage("orderHistory",1); },[selectedMaterialOrder]);
   useEffect(() => { setListPage("memberTasks",1); },[selectedMember?.id]);
-  useEffect(() => { setListPagination(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,page:1}]))); },[search,requestUserFilter,scheduleOwnerFilter,scheduleAreaFilter,scheduleStatusFilter,schedulePeriod,scheduleStartDate,scheduleEndDate,stockSearch,stockReportMaterial,stockReportType,stockReportStart,stockReportEnd,reportDateMode,reportPeriod,reportStartDate,reportEndDate,reportAreaFilter,reportOwnerFilter,reportStatusFilter,auditSearch,auditActorFilter,auditModuleFilter,auditActionFilter,auditStartDate,auditEndDate,memberTaskStatus,ordersStartDate,ordersEndDate]);
+  useEffect(() => { setListPagination(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,page:1}]))); },[search,requestUserFilter,requestStatusFilter,requestStartDate,requestEndDate,requestOnlyOpen,scheduleOwnerFilter,scheduleAreaFilter,scheduleStatusFilter,schedulePeriod,scheduleStartDate,scheduleEndDate,stockSearch,stockReportMaterial,stockReportType,stockReportStart,stockReportEnd,reportDateMode,reportPeriod,reportStartDate,reportEndDate,reportAreaFilter,reportOwnerFilter,reportStatusFilter,auditSearch,auditActorFilter,auditModuleFilter,auditActionFilter,auditStartDate,auditEndDate,memberTaskStatus,ordersStartDate,ordersEndDate]);
 
 
   useEffect(() => {
@@ -624,8 +627,18 @@ export default function Home() {
       || (requestUserFilter === "Sem responsável" && t.areaAssignments.every(a=>!a.ownerId))
       || t.areaAssignments.some(a=>a.ownerId===requestUserFilter);
     const matchesStatus = requestStatusFilter === "Todos" || t.status === requestStatusFilter;
-    return matchesSearch && matchesUser && matchesStatus;
-  }),[tasks,search,requestUserFilter,requestStatusFilter]);
+
+    const requestDate = String(t.created || "").slice(0, 10);
+    const matchesStartDate = !requestStartDate || (!!requestDate && requestDate >= requestStartDate);
+    const matchesEndDate = !requestEndDate || (!!requestDate && requestDate <= requestEndDate);
+    const matchesOpen = !requestOnlyOpen || !/(conclu|cancel)/i.test(t.status);
+    return matchesSearch
+      && matchesUser
+      && matchesStatus
+      && matchesStartDate
+      && matchesEndDate
+      && matchesOpen;
+  }),[tasks,search,requestUserFilter,requestStatusFilter,requestStartDate,requestEndDate,requestOnlyOpen]);
   const requestUsers = useMemo(() => {
     const unique = new Map<string,string>();
     tasks.forEach(task => task.areaAssignments.forEach(a=>{if(a.ownerId)unique.set(a.ownerId,a.owner);}));
@@ -1010,6 +1023,7 @@ export default function Home() {
     setRemoveMaterialImage(true);
   }
   function openNewMaterial() {
+    setStockError("");
     setEditingMaterialId(null);
     setMaterialForm({name:"",sku:"",description:"",unit:"un",minimum_quantity:"0"});
     setMaterialImageFile(null);
@@ -1020,6 +1034,7 @@ export default function Home() {
 
   function openEditMaterial(material:Material) {
     if (!canManageStock) return;
+    setStockError("");
     setEditingMaterialId(material.id);
     setMaterialForm({name:material.name,sku:material.sku||"",description:material.description||"",unit:material.unit,minimum_quantity:String(material.minimum_quantity)});
     setMaterialImageFile(null);
@@ -1033,7 +1048,7 @@ export default function Home() {
     const name = materialForm.name.trim();
     const minimum = Number(materialForm.minimum_quantity || 0);
     if (!name) { setStockError("Informe o nome do material."); return; }
-    if (!editingMaterialId && (!Number.isFinite(minimum) || minimum < 0)) { setStockError("Informe um estoque mínimo válido."); return; }
+    if (!Number.isFinite(minimum) || minimum < 0) { setStockError("Informe um estoque mínimo válido."); return; }
 
     setStockSaving(true);
     setStockError("");
@@ -1054,7 +1069,10 @@ export default function Home() {
         const nextImagePath = uploadedPath || (removeMaterialImage ? null : current.image_path);
         const {error} = await supabase.from("materials").update({
           name,
+          sku:materialForm.sku.trim()||null,
           description:materialForm.description.trim()||null,
+          unit:materialForm.unit.trim()||"un",
+          minimum_quantity:minimum,
           image_path:nextImagePath
         }).eq("id",editingMaterialId);
         if (error) throw error;
@@ -1085,7 +1103,85 @@ export default function Home() {
       await loadStock();
     } catch (error:any) {
       if (uploadedPath && !materialSaved) await supabase.storage.from("material-images").remove([uploadedPath]);
-      setStockError(error.message || "Não foi possível salvar o material.");
+      setStockError(error?.code === "23505"
+        ? "Já existe um material cadastrado com esse código / SKU."
+        : error.message || "Não foi possível salvar o material.");
+    } finally {
+      setStockSaving(false);
+    }
+  }
+
+  async function deactivateMaterial() {
+    if (!supabase || !canManageStock || !editingMaterialId || stockSaving) return;
+
+    const current = stockMaterials.find(
+      item => item.id === editingMaterialId
+    );
+
+    if (!current) {
+      setStockError(
+        "O material selecionado não foi encontrado. Atualize a lista e tente novamente."
+      );
+      return;
+    }
+
+    const physicalQuantity = Number(current.quantity) || 0;
+    const reservedQuantity = Number(reservedByMaterial[current.id]) || 0;
+
+    if (physicalQuantity > 0 || reservedQuantity > 0) {
+      setStockError(
+        physicalQuantity > 0
+          ? "Não é possível inativar este material porque ainda existe estoque físico. Registre a saída antes de continuar."
+          : "Não é possível inativar este material porque existem reservas vinculadas a ele."
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'Deseja realmente inativar o material "' +
+      current.name +
+      '"? Ele deixará de aparecer na lista de materiais ativos, mas seu histórico será preservado.'
+    );
+
+    if (!confirmed) return;
+
+    setStockSaving(true);
+    setStockError("");
+
+    try {
+      const { error } = await supabase
+        .from("materials")
+        .update({ active: false })
+        .eq("id", editingMaterialId)
+        .eq("active", true);
+
+      if (error) throw error;
+
+      setShowNewMaterial(false);
+      setEditingMaterialId(null);
+      setMaterialImageFile(null);
+      setMaterialImagePreview("");
+      setRemoveMaterialImage(false);
+
+      setMaterialForm({
+        name: "",
+        sku: "",
+        description: "",
+        unit: "un",
+        minimum_quantity: "0"
+      });
+
+      await loadStock();
+
+      setStockError(
+        "Material inativado com sucesso. O histórico foi preservado."
+      );
+
+    } catch (error: any) {
+      setStockError(
+        error.message || "Não foi possível inativar o material."
+      );
+
     } finally {
       setStockSaving(false);
     }
@@ -1658,12 +1754,13 @@ export default function Home() {
       <div className="modalActions"><button type="button" className="secondary" onClick={()=>setShowNewMaterialOrder(false)}>Cancelar</button><button type="button" className="primary" onClick={createMaterialOrder} disabled={ordersSaving||!stockMaterials.length||!orderAreaId}>{ordersSaving?"Enviando pedido...":"Enviar para aprovação"}</button></div>
     </div></div>}
     {showNewMaterial&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNewMaterial(false)}}><div className="modal">
-      <div className="modalHead"><div><h2>{editingMaterialId?"Editar material":"Novo material"}</h2><p>{editingMaterialId?"Atualize o nome, a descrição ou a imagem. Os dados de estoque e o SKU serão preservados.":"O cadastro começa com estoque físico zero. A quantidade inicial será registrada como entrada."}</p></div><button className="iconButton" onClick={()=>setShowNewMaterial(false)}><X/></button></div>
+      <div className="modalHead"><div><h2>{editingMaterialId?"Editar material":"Novo material"}</h2><p>{editingMaterialId?"Edite os dados cadastrais do material. O estoque fisico continuara sendo controlado pelas movimentacoes.":"O cadastro começa com estoque físico zero. A quantidade inicial será registrada como entrada."}</p></div><button className="iconButton" onClick={()=>setShowNewMaterial(false)}><X/></button></div>
+      {stockError&&<div className="errorBox" role="alert" style={{marginBottom:14}}>{stockError}</div>}
       <div className="formGrid">
         <label className="full">Nome do material<input value={materialForm.name} onChange={e=>setMaterialForm({...materialForm,name:e.target.value})} placeholder="Ex.: Sacola promocional"/></label>
-        {!editingMaterialId&&<><label>Código / SKU<input value={materialForm.sku} onChange={e=>setMaterialForm({...materialForm,sku:e.target.value})} placeholder="Opcional"/></label>
+        <label>Código / SKU<input value={materialForm.sku} onChange={e=>setMaterialForm({...materialForm,sku:e.target.value})} placeholder="Opcional"/></label>
         <label>Unidade de medida<input value={materialForm.unit} onChange={e=>setMaterialForm({...materialForm,unit:e.target.value})} placeholder="un, pct, cx..."/></label>
-        <label>Estoque mínimo<input type="number" min="0" step="0.01" value={materialForm.minimum_quantity} onChange={e=>setMaterialForm({...materialForm,minimum_quantity:e.target.value})}/></label></>}
+        <label>Estoque mínimo<input type="number" min="0" step="0.01" value={materialForm.minimum_quantity} onChange={e=>setMaterialForm({...materialForm,minimum_quantity:e.target.value})}/></label>
         <label className="full">Descrição<textarea rows={3} value={materialForm.description} onChange={e=>setMaterialForm({...materialForm,description:e.target.value})} placeholder="Informações adicionais sobre o material..."/></label>
         <div className="full materialImageField">
           <span className="materialImageLabel">Imagem do material</span>
@@ -1705,7 +1802,7 @@ export default function Home() {
       </div>}
       {editingMaterialId&&!materialImagePreview&&<div className="notice" style={{marginTop:12}}>Nenhuma imagem selecionada. Selecione um arquivo para adicionar uma imagem.</div>}
       {!editingMaterialId&&<div className="notice" style={{marginTop:14}}>Estoque inicial: <b>0 {materialForm.unit||"un"}</b>. Para adicionar quantidade, registre uma movimentação do tipo Entrada após cadastrar.</div>}
-      <div className="modalActions"><button className="secondary" onClick={()=>setShowNewMaterial(false)}>Cancelar</button><button className="primary" onClick={createMaterial} disabled={stockSaving||!materialForm.name.trim()}>{stockSaving?"Salvando...":editingMaterialId?"Salvar alterações":"Cadastrar material"}</button></div>
+      <div className="modalActions">{editingMaterialId&&<button type="button" className="secondary" style={{marginRight:"auto",color:"#b42318",borderColor:"#f0b8b5"}} onClick={deactivateMaterial} disabled={stockSaving}>Inativar material</button>}<button className="secondary" onClick={()=>setShowNewMaterial(false)}>Cancelar</button><button className="primary" onClick={createMaterial} disabled={stockSaving||!materialForm.name.trim()}>{stockSaving?"Salvando...":editingMaterialId?"Salvar alterações":"Cadastrar material"}</button></div>
     </div></div>}
     {showStockMovement&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget){setShowStockMovement(false);setMovementError("");}}}><div className="modal">
       <div className="modalHead"><div><h2>Nova movimentação</h2><p>Registre entradas, saídas ou ajustes físicos. Reservas são controladas em Pedidos de Materiais.</p></div><button className="iconButton" onClick={()=>{setShowStockMovement(false);setMovementError("");}}><X/></button></div>
@@ -2144,11 +2241,17 @@ export default function Home() {
           onRequestUserFilterChange={setRequestUserFilter}
           requestStatusFilter={requestStatusFilter}
           onRequestStatusFilterChange={setRequestStatusFilter}
+          requestStartDate={requestStartDate}
+          onRequestStartDateChange={setRequestStartDate}
+          requestEndDate={requestEndDate}
+          onRequestEndDateChange={setRequestEndDate}
+          requestOnlyOpen={requestOnlyOpen}
+          onRequestOnlyOpenChange={setRequestOnlyOpen}
           requestUsers={requestUsers}
           hasUnassigned={tasks.some(t=>t.areaAssignments.length>0&&t.areaAssignments.every(a=>!a.ownerId))}
           filtered={filtered}
           unreadCounts={unreadCounts}
-          onClearFilters={()=>{setSearch("");setRequestUserFilter("Todos");setRequestStatusFilter("Todos")}}
+          onClearFilters={()=>{setSearch("");setRequestUserFilter("Todos");setRequestStatusFilter("Todos");setRequestStartDate("");setRequestEndDate("");setRequestOnlyOpen(false)}}
           onNewRequest={()=>setShowNew(true)}
           onSelectTask={setSelected}
           pagination={paginationProps("requests",filtered.length)}
