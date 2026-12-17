@@ -2544,3 +2544,929 @@ td:first-child b {
       flex: 1;
     }
   }
+
+/* MODAL DE DETALHES DO MATERIAL - ESTOQUE V1 */
+
+.stockMaterialDetailOverlay {
+  z-index: 9999;
+  background: rgba(20, 14, 29, .68);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.stockMaterialDetailModal {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, calc(100vw - 48px));
+  max-width: 900px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 26px;
+  box-sizing: border-box;
+  color: #292432;
+}
+
+.stockMaterialDetailModal > .modalHead {
+  flex: 0 0 auto;
+  margin-bottom: 20px;
+}
+
+.stockMaterialDetailModal .modalHead h2 {
+  overflow-wrap: anywhere;
+}
+
+.stockMaterialBody {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.stockMaterialOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.stockMaterialImage {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #ece8f0;
+  border-radius: 14px;
+  background: #fcfaff;
+  color: #a18bad;
+}
+
+.stockMaterialImage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stockMaterialInfo {
+  min-width: 0;
+}
+
+.stockMaterialInfo > .panelHead {
+  margin-bottom: 12px;
+}
+
+.stockMaterialDataGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stockMaterialDataGrid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stockMaterialDataGrid .status {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 1px;
+}
+
+.stockMaterialDescription {
+  margin: 0;
+  padding: 15px 17px;
+}
+
+.stockMaterialDescription small,
+.stockMaterialMinimum small {
+  display: block;
+  margin-bottom: 7px;
+  color: #898291;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+.stockMaterialDescription p {
+  margin: 0;
+  color: #65566f;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.stockMaterialPosition {
+  min-width: 0;
+}
+
+.stockMaterialPosition > .panelHead {
+  margin-bottom: 14px;
+}
+
+.stockMaterialMetrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stockMaterialMetrics > .stockMetric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 112px;
+  background: #fcfaff;
+  border: 1px solid #e5d9f2;
+  border-radius: 12px;
+  padding: 15px;
+}
+
+.stockMaterialMetrics .stockMetric small {
+  margin-bottom: 9px;
+  color: #898291;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+}
+
+.stockMaterialMetrics .stockMetric b {
+  color: #302a38;
+  font-size: 25px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.stockMaterialMetrics .stockMetric span {
+  margin-top: 6px;
+  color: #898291;
+  font-size: 10px;
+}
+
+.stockMaterialMetrics .stockMetric.isAvailable {
+  background: #f5fbf7;
+  border-color: #d6ecdf;
+}
+
+.stockMaterialMetrics .stockMetric.isAvailable b {
+  color: #218653;
+}
+
+.stockMaterialMetrics .stockMetric.isUnavailable {
+  background: #fff8f7;
+  border-color: #f1d9d5;
+}
+
+.stockMaterialMetrics .stockMetric.isUnavailable b {
+  color: #c7473d;
+}
+
+.stockMaterialMinimum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 15px 17px;
+  border: 1px solid #e5d9f2;
+  border-radius: 12px;
+  background: #fcfaff;
+}
+
+.stockMaterialMinimum strong {
+  color: #302a38;
+  font-size: 15px;
+}
+
+.stockMaterialMinimum.isLow {
+  background: #fffaf1;
+  border-color: #f0dfbd;
+}
+
+.stockMaterialMinimum.isAdequate {
+  background: #f7fbf8;
+  border-color: #dcece1;
+}
+
+.stockMaterialDetailModal > .modalActions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 22px;
+}
+
+.stockMaterialDetailModal .materialOrderActions button {
+  min-height: 38px;
+}
+
+@media (max-width: 700px) {
+  .stockMaterialDetailModal {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+    padding: 18px 15px;
+    border-radius: 14px;
+  }
+
+  .stockMaterialDetailModal > .modalHead {
+    padding: 15px;
+    gap: 10px;
+  }
+
+  .stockMaterialDetailModal .modalHead h2 {
+    font-size: 19px;
+  }
+
+  .stockMaterialOverview {
+    grid-template-columns: minmax(0, 112px) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .stockMaterialDataGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .stockMaterialDataGrid > div {
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .stockMaterialMetrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stockMaterialMetrics > .stockMetric {
+    min-height: 95px;
+    padding: 10px;
+  }
+
+  .stockMaterialMetrics .stockMetric b {
+    font-size: 19px;
+  }
+
+  .stockMaterialMetrics .stockMetric small {
+    font-size: 9px;
+  }
+
+  .stockMaterialDescription {
+    padding: 13px;
+  }
+
+  .stockMaterialMinimum {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 13px;
+  }
+
+  .stockMaterialDetailModal > .modalActions {
+    gap: 8px;
+  }
+
+  .stockMaterialDetailModal .materialOrderActions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .stockMaterialOverview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stockMaterialImage {
+    width: 100%;
+    max-width: 150px;
+    margin: 0 auto;
+  }
+
+  .stockMaterialMetrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stockMaterialMetrics > .stockMetric {
+    min-height: 82px;
+  }
+}
+
+/* ESTOQUE - CARDS DE MATERIAIS V1 */
+
+.stockMaterialCardsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding: 20px 0 8px;
+}
+
+.stockMaterialCard {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #eeeaf3;
+  border-radius: 15px;
+  cursor: pointer;
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+  outline: none;
+}
+
+.stockMaterialCard:hover {
+  border-color: #d9c2f0;
+  box-shadow: 0 8px 24px rgba(65, 35, 95, .09);
+  transform: translateY(-2px);
+}
+
+.stockMaterialCard:focus-visible {
+  border-color: #7a1bd8;
+  box-shadow: 0 0 0 3px rgba(122, 27, 216, .13);
+}
+
+.stockMaterialCardImage {
+  height: 170px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.stockMaterialCardImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+  transition: none;
+}
+
+.stockMaterialCard:hover .stockMaterialCardImage img {
+  transform: none;
+}
+
+.stockMaterialCardImagePlaceholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #a28ab9;
+}
+
+.stockMaterialCardImagePlaceholder span {
+  font-size: 11px;
+  color: #9990a5;
+}
+
+.stockMaterialCardStatus {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+}
+
+.stockMaterialCardStatus.isRegular {
+  color: #24794b;
+  background: #e9f7ef;
+}
+
+.stockMaterialCardStatus.isLow {
+  color: #b54736;
+  background: #fff0ed;
+}
+
+.stockMaterialCardContent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 15px;
+}
+
+.stockMaterialCardHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stockMaterialCardTitle {
+  min-width: 0;
+}
+
+.stockMaterialCardTitle h4 {
+  margin: 0;
+  color: #33283e;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.stockMaterialCardTitle > span {
+  display: block;
+  margin-top: 4px;
+  color: #91889b;
+  font-size: 11px;
+}
+
+.stockMaterialCardUnit {
+  flex-shrink: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #f5f0fa;
+  color: #765294;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.stockMaterialCardDescription {
+  min-height: 34px;
+  max-height: 34px;
+  margin: 12px 0 14px;
+  overflow: hidden;
+  color: #777181;
+  font-size: 11px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.stockMaterialCardDescription.isEmpty {
+  color: #b0aab8;
+  font-style: italic;
+}
+
+.stockMaterialCardMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  padding: 11px 0;
+  border-top: 1px solid #f0edf3;
+  border-bottom: 1px solid #f0edf3;
+}
+
+.stockMaterialCardMetrics.singleMetric {
+  grid-template-columns: 1fr;
+}
+
+.stockMaterialCardMetric {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stockMaterialCardMetric span {
+  color: #958c9e;
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+.stockMaterialCardMetric strong {
+  color: #403449;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.stockMaterialCardMetric.availableMetric strong {
+  color: #7624c7;
+}
+
+.stockMaterialCardFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.stockMaterialCardMinimum {
+  color: #91899a;
+  font-size: 10px;
+}
+
+.stockMaterialCardActions {
+  display: flex;
+  gap: 8px;
+}
+
+.stockMaterialCardActions button {
+  flex: 1;
+  min-height: 34px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.stockMaterialCardEdit {
+  border: 1px solid #e5d8f1;
+  background: #fff;
+  color: #7624c7;
+}
+
+.stockMaterialCardEdit:hover {
+  background: #f8f2fd;
+  border-color: #c9a8e7;
+}
+
+.stockMaterialCardMove {
+  border: 1px solid #7624c7;
+  background: #7624c7;
+  color: #fff;
+}
+
+.stockMaterialCardMove:hover {
+  background: #6419ae;
+  border-color: #6419ae;
+}
+
+@media (min-width: 1500px) {
+  .stockMaterialCardsGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .stockMaterialCardsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .stockMaterialCardsGrid {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .stockMaterialCardImage {
+    height: 190px;
+  }
+}
+
+/* REFINAMENTO VISUAL - ESTOQUE */
+
+/* Espaçamento entre indicadores e materiais cadastrados */
+.stockOverviewStats {
+  margin-bottom: 20px;
+}
+
+/* Botões secundários do cabeçalho do estoque */
+.stockPageHeading > div:last-child > button.secondary {
+  min-height: 42px;
+  padding: 0 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #e4d8f1;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #6726a5;
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 2px 5px rgba(75, 35, 110, 0.04);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.stockPageHeading > div:last-child > button.secondary:hover:not(:disabled) {
+  background: #faf6ff;
+  border-color: #cdb3e8;
+  box-shadow: 0 4px 10px rgba(103, 38, 165, 0.09);
+  transform: translateY(-1px);
+}
+
+.stockPageHeading > div:last-child > button.secondary:focus-visible {
+  outline: 3px solid rgba(142, 78, 205, 0.20);
+  outline-offset: 2px;
+}
+
+.stockPageHeading > div:last-child > button.secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .stockOverviewStats {
+    margin-bottom: 16px;
+  }
+
+  .stockPageHeading > div:last-child > button.secondary {
+    min-height: 40px;
+    padding: 0 13px;
+  }
+}
+
+
+/* =========================================================
+   GESTÃO DA EQUIPE — REFINAMENTO DO MODAL DE COLABORADORES
+   Escopo restrito ao modal .teamMemberModal
+   ========================================================= */
+
+.teamMemberModal {
+  width: min(1160px, calc(100vw - 48px)) !important;
+  max-width: 1160px !important;
+  height: auto !important;
+  max-height: calc(100vh - 48px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  padding: 26px 30px !important;
+  border: 1px solid #e9e1ef;
+  border-radius: 18px;
+  box-shadow: 0 28px 90px rgba(24, 13, 34, .24);
+  scrollbar-gutter: stable;
+}
+
+.teamMemberModal > .modalHead {
+  position: relative;
+  align-items: center;
+  padding: 18px 20px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(183, 130, 226, .13), transparent 42%),
+    linear-gradient(120deg, #fbf9fe 0%, #f5effb 100%);
+}
+
+.teamMemberModal > .modalHead h2 {
+  margin: 2px 0 0;
+  font-size: 23px;
+  line-height: 1.25;
+}
+
+.teamMemberModal > .modalHead p:not(.eyebrow) {
+  margin-top: 5px;
+  font-size: 11px;
+}
+
+.teamMemberModal > .modalHead .iconButton {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e8e0ee;
+  background: rgba(255,255,255,.82);
+}
+
+.teamMemberModal > .formGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+  margin-bottom: 2px;
+}
+
+.teamMemberModal > .formGrid label {
+  gap: 8px;
+  color: #5e5868;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.teamMemberModal > .formGrid input,
+.teamMemberModal > .formGrid select {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #e6e0eb;
+  border-radius: 9px;
+  background: #fff;
+  color: #30283a;
+  font-size: 12px;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+
+.teamMemberModal > .formGrid input:disabled,
+.teamMemberModal > .formGrid select:disabled {
+  background: #f8f7fa;
+  color: #514b59;
+  opacity: 1;
+  cursor: default;
+}
+
+.teamMemberModal > .formGrid input:not(:disabled):focus,
+.teamMemberModal > .formGrid select:not(:disabled):focus {
+  border-color: #a66bd7;
+  box-shadow: 0 0 0 3px rgba(122, 27, 216, .09);
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] {
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr) !important;
+  gap: 16px !important;
+  margin-top: 18px !important;
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] > section {
+  min-width: 0;
+  padding: 19px !important;
+  border: 1px solid #e9e3ee !important;
+  border-radius: 13px !important;
+  background: #fff !important;
+  box-shadow: 0 3px 12px rgba(35, 20, 55, .025);
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] > section > div:first-child {
+  margin-bottom: 15px;
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] > section label {
+  min-width: 0;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] > section label:has(input:not(:disabled)) {
+  cursor: pointer;
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] > section label:has(input:checked) {
+  box-shadow: inset 0 0 0 1px rgba(122, 27, 216, .035);
+}
+
+.teamMemberModal > div[style*="gridTemplateColumns"] > section input[type="checkbox"] {
+  accent-color: #7a1bd8;
+}
+
+.teamMemberModal > .modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 17px;
+  margin-top: 20px;
+  border-top: 1px solid #eee9f2;
+}
+
+.teamMemberModal .modalActions .primary,
+.teamMemberModal .modalActions .secondary {
+  min-height: 39px;
+  padding: 10px 15px;
+}
+
+.teamMemberModal > .panel {
+  margin-top: 20px !important;
+  padding: 20px !important;
+  border: 1px solid #e9e3ee;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(35, 20, 55, .035);
+}
+
+.teamMemberModal > .panel .panelHead {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.teamMemberModal > .panel .panelHead h3 {
+  font-size: 14px;
+}
+
+.teamMemberModal > .panel .panelHead p {
+  line-height: 1.5;
+}
+
+.teamMemberModal > .panel .stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px;
+}
+
+.teamMemberModal > .panel .statCard {
+  min-width: 0;
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.teamMemberModal > .panel .statCard:hover {
+  transform: none;
+  box-shadow: 0 5px 16px rgba(35, 20, 55, .06);
+}
+
+.teamMemberModal > .panel .statCard strong {
+  font-size: 21px;
+}
+
+.teamMemberModal > .panel .toolbar {
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.teamMemberModal > .panel .toolbar > div:first-child {
+  min-width: 220px;
+}
+
+.teamMemberModal > .panel .toolbar > div:last-child {
+  width: min(240px, 100%) !important;
+}
+
+.teamMemberModal > .panel > div[style*="maxHeight"] {
+  max-height: 42vh !important;
+  overflow: auto;
+  border-radius: 9px;
+}
+
+.teamMemberModal .emptyTable {
+  padding: 30px 16px;
+}
+
+.teamMemberModal .errorBox {
+  margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .teamMemberModal {
+    width: min(760px, calc(100vw - 32px)) !important;
+    max-height: calc(100vh - 32px) !important;
+    padding: 22px !important;
+  }
+
+  .teamMemberModal > div[style*="gridTemplateColumns"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  .teamMemberModal > .panel .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .teamMemberModal {
+    width: calc(100vw - 20px) !important;
+    max-height: calc(100vh - 20px) !important;
+    padding: 16px !important;
+    border-radius: 14px;
+  }
+
+  .teamMemberModal > .modalHead {
+    padding: 14px;
+    margin-bottom: 17px;
+  }
+
+  .teamMemberModal > .modalHead h2 {
+    font-size: 19px;
+    overflow-wrap: anywhere;
+  }
+
+  .teamMemberModal > .formGrid {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .teamMemberModal > .formGrid .full {
+    grid-column: auto;
+  }
+
+  .teamMemberModal > div[style*="gridTemplateColumns"] > section {
+    padding: 15px !important;
+  }
+
+  .teamMemberModal > div[style*="gridTemplateColumns"] > section > div[style*="gridTemplateColumns"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  .teamMemberModal > .modalActions {
+    flex-wrap: wrap;
+  }
+
+  .teamMemberModal > .modalActions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .teamMemberModal > .panel {
+    padding: 15px !important;
+  }
+
+  .teamMemberModal > .panel .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 9px;
+  }
+
+  .teamMemberModal > .panel .statCard {
+    padding: 11px;
+  }
+
+  .teamMemberModal > .panel .statCard strong {
+    font-size: 18px;
+  }
+
+  .teamMemberModal > .panel .toolbar {
+    align-items: stretch;
+  }
+
+  .teamMemberModal > .panel .toolbar > div:last-child {
+    width: 100% !important;
+  }
+}

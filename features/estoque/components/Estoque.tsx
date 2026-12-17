@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
   Activity,
@@ -15,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  X,
 } from "lucide-react";
 import Pagination from "@/components/shared/Pagination";
 import Stat from "@/components/shared/Stat";
@@ -156,7 +158,6 @@ export default function Estoque({
   setMovementError,
   setMovementForm,
   setShowStockMovement,
-  stockMovementSummary,
   reservedByMaterial,
   stockAlerts,
   pageItems,
@@ -190,10 +191,75 @@ export default function Estoque({
   stockReportSummary,
   exportStockMovements,
 }: EstoqueProps) {
+  const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
+  const [stockStatusFilter, setStockStatusFilter] = useState("Todos");
+  const [stockReservationFilter, setStockReservationFilter] = useState("Todos");
+  const [stockSort, setStockSort] = useState("name");
+
+  // Os indicadores e os cards usam exatamente o mesmo conjunto filtrado.
+  const visibleStockMaterials = [...filteredMaterials]
+    .filter(material => {
+      const reserved = Number(reservedByMaterial[material.id]) || 0;
+      const available = (Number(material.quantity) || 0) - reserved;
+      const isLow = available <= (Number(material.minimum_quantity) || 0);
+
+      if (stockStatusFilter === "regular" && isLow) return false;
+      if (stockStatusFilter === "baixo" && !isLow) return false;
+      if (stockStatusFilter === "sem_saldo" && available > 0) return false;
+      if (stockReservationFilter === "com_reserva" && reserved <= 0) return false;
+      if (stockReservationFilter === "sem_reserva" && reserved > 0) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const reservedA = Number(reservedByMaterial[a.id]) || 0;
+      const reservedB = Number(reservedByMaterial[b.id]) || 0;
+      const availableA = (Number(a.quantity) || 0) - reservedA;
+      const availableB = (Number(b.quantity) || 0) - reservedB;
+
+      switch (stockSort) {
+        case "stock_desc": return Number(b.quantity) - Number(a.quantity);
+        case "stock_asc": return Number(a.quantity) - Number(b.quantity);
+        case "reserved_desc": return reservedB - reservedA;
+        case "available_asc": return availableA - availableB;
+        default: return a.name.localeCompare(b.name, "pt-BR");
+      }
+    });
+
+  const totalPhysicalStock = visibleStockMaterials.reduce(
+    (total, material) => total + (Number(material.quantity) || 0), 0
+  );
+  const totalReservedStock = visibleStockMaterials.reduce(
+    (total, material) => total + (Number(reservedByMaterial[material.id]) || 0), 0
+  );
+  const totalAvailableStock = totalPhysicalStock - totalReservedStock;
+  const lowStockMaterialsCount = visibleStockMaterials.filter(material =>
+    (Number(material.quantity) || 0) - (Number(reservedByMaterial[material.id]) || 0)
+      <= (Number(material.minimum_quantity) || 0)
+  ).length;
+  const stockNumberFormat = new Intl.NumberFormat("pt-BR", {
+    maximumFractionDigits: 2,
+  });
+
+  useEffect(() => {
+    if (!selectedMaterial) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedMaterial(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [selectedMaterial]);
+
   return (
     <>
 
-          <div className="pageHeading">
+          <div className="pageHeading stockPageHeading">
             <div><p className="eyebrow">MATERIAIS</p><h1>Estoque</h1><p className="sub">Controle de materiais promocionais, disponibilidade e movimentações.</p></div>
             {canManageStock && <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
               <button className="secondary" onClick={()=>loadStock()} disabled={stockLoading}><RefreshCw size={15}/> Atualizar</button>
@@ -205,22 +271,45 @@ export default function Estoque({
           {!canManageStock && <div className="notice" style={{marginBottom:16}}>Você possui acesso de consulta ao estoque. Para cadastrar materiais ou registrar movimentações, solicite ao administrador a permissão “Gerenciar Estoque”.</div>}
           {canManageStock && <nav aria-label="Seções do estoque" style={{display:"flex",gap:8,flexWrap:"wrap",padding:6,marginBottom:18,border:"1px solid #e7e8ef",borderRadius:12,background:"#fff"}}>{[{id:"materiais",label:"Materiais",icon:<Package size={16}/>},{id:"alertas",label:"Alertas de estoque",icon:<AlertTriangle size={16}/>},{id:"consumo",label:"Análise de consumo",icon:<BarChart3 size={16}/>}].map(item=><button key={item.id} type="button" aria-pressed={stockSection===item.id} onClick={()=>setStockSection(item.id as "materiais"|"alertas"|"consumo")} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,padding:"10px 14px",border:stockSection===item.id?"1px solid #d8c2ef":"1px solid transparent",borderRadius:9,background:stockSection===item.id?"#f5edff":"transparent",color:stockSection===item.id?"#7020c5":"#686579",fontSize:13,fontWeight:stockSection===item.id?700:600,cursor:"pointer"}}>{item.icon}{item.label}</button>)}</nav>}
           {canManageStock && stockSection==="materiais" && <>
-            <div className="stats">
-              <Stat icon={<Package/>} label="Materiais ativos" value={stockMaterials.length} tone="blue"/>
-              <Stat icon={<AlertTriangle/>} label="Abaixo do mínimo" value={stockMaterials.filter(m=>Number(m.quantity)-(reservedByMaterial[m.id]||0)<=Number(m.minimum_quantity)).length} tone="red"/>
-              <Stat icon={<Layers/>} label="Materiais com reserva" value={stockMaterials.filter(m=>(reservedByMaterial[m.id]||0)>0).length} tone="violet"/>
-              <Stat icon={<CheckCircle2/>} label="Com saldo disponível" value={stockMaterials.filter(m=>Number(m.quantity)-(reservedByMaterial[m.id]||0)>0).length} tone="green"/>
-            </div>
-            <div className="panel" style={{marginTop:18}}>
-              <div className="panelHead"><div><h3>Movimentações dos últimos 30 dias</h3><p>Quantidade de registros por tipo de movimentação no período.</p></div><span className="muted">{stockMovementSummary.total} registro(s)</span></div>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:12}}>
-                <Stat icon={<ArrowUpRight/>} label="Entradas" value={stockMovementSummary.entries} tone="green"/>
-                <Stat icon={<Activity/>} label="Saídas" value={stockMovementSummary.exits} tone="blue"/>
-                <Stat icon={<Layers/>} label="Reservas" value={stockMovementSummary.reservations} tone="violet"/>
-                <Stat icon={<RefreshCw/>} label="Cancelamentos de reserva" value={stockMovementSummary.reservationCancellations} tone="amber"/>
-                <Stat icon={<History/>} label="Ajustes" value={stockMovementSummary.adjustments} tone="blue"/>
-              </div>
-            </div>
+            <style>{`
+  .stockOverviewStats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .stockOverviewStats > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 1100px) {
+    .stockOverviewStats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 700px) {
+    .stockOverviewStats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .stockOverviewStats {
+      grid-template-columns: 1fr;
+    }
+  }
+`}</style>
+
+<div className="stockOverviewStats">
+  <Stat icon={<Package/>} label="Produtos encontrados" value={visibleStockMaterials.length} tone="blue"/>
+  <Stat icon={<Layers/>} label="Quantidade em estoque" value={stockNumberFormat.format(totalPhysicalStock)} tone="violet"/>
+  <Stat icon={<RefreshCw/>} label="Quantidade reservada" value={stockNumberFormat.format(totalReservedStock)} tone="amber"/>
+  <Stat icon={<CheckCircle2/>} label="Quantidade disponível" value={stockNumberFormat.format(totalAvailableStock)} tone="green"/>
+  <Stat icon={<AlertTriangle/>} label="Produtos abaixo do mínimo" value={lowStockMaterialsCount} tone="red"/>
+</div>
           </>}
           {canManageStock && stockSection==="alertas" && <>
             <div className="panel" style={{marginTop:18}}>
@@ -285,31 +374,180 @@ export default function Estoque({
           </section>
           </>}
           {stockSection==="materiais" && <div className="panel">
-            <div className="panelHead"><div><h3>Materiais cadastrados</h3><p>{canManageStock?"Estoque físico, reservas e saldo disponível.":"Consulta dos saldos físicos cadastrados."}</p></div><span className="muted">{filteredMaterials.length} material(is)</span></div>
+            <div className="panelHead"><div><h3>Materiais cadastrados</h3><p>{canManageStock?"Estoque físico, reservas e saldo disponível.":"Consulta dos saldos físicos cadastrados."}</p></div><span className="muted">{visibleStockMaterials.length} de {filteredMaterials.length} material(is)</span></div>
             <div className="toolbar">
               <div className="search"><Search size={17}/><input placeholder="Buscar material ou código..." value={stockSearch} onChange={e=>setStockSearch(e.target.value)}/></div>
-              <span className="muted">{stockLoading?"Carregando estoque...":`${stockMaterials.length} ativo(s)`}</span>
+              <span className="muted">{stockLoading?"Carregando estoque...":`${stockMaterials.filter(material => material.active).length} ativo(s)`}</span>
             </div>
-            {stockLoading && stockMaterials.length === 0 ? <div className="emptyTable">Carregando materiais...</div> : !filteredMaterials.length ? <div className="emptyTable">Nenhum material cadastrado. {canManageStock?"Use “Novo material” para começar.":""}</div> :
-              <div className="tableWrap"><table><thead><tr><th>Material</th><th>Código</th><th>Estoque físico</th>{canManageStock&&<><th>Reservado</th><th>Disponível</th></>}<th>Estoque mínimo</th><th>Situação</th>{canManageStock&&<th>Ação</th>}</tr></thead><tbody>
-                {pageItems("materials",filteredMaterials).map(m=>{
+            {canManageStock && <div className="stockMaterialFilters">
+              <div className="stockMaterialFilterField">
+                <label htmlFor="stock-status-filter">Situação do estoque</label>
+                <select id="stock-status-filter" value={stockStatusFilter} onChange={event => setStockStatusFilter(event.target.value)}>
+                  <option value="Todos">Todas as situações</option>
+                  <option value="regular">Estoque regular</option>
+                  <option value="baixo">Abaixo do mínimo</option>
+                  <option value="sem_saldo">Sem saldo disponível</option>
+                </select>
+              </div>
+              <div className="stockMaterialFilterField">
+                <label htmlFor="stock-reservation-filter">Reservas</label>
+                <select id="stock-reservation-filter" value={stockReservationFilter} onChange={event => setStockReservationFilter(event.target.value)}>
+                  <option value="Todos">Todas as reservas</option>
+                  <option value="com_reserva">Com reserva</option>
+                  <option value="sem_reserva">Sem reserva</option>
+                </select>
+              </div>
+              <div className="stockMaterialFilterField">
+                <label htmlFor="stock-sort">Ordenar por</label>
+                <select id="stock-sort" value={stockSort} onChange={event => setStockSort(event.target.value)}>
+                  <option value="name">Nome (A–Z)</option>
+                  <option value="stock_desc">Maior estoque físico</option>
+                  <option value="stock_asc">Menor estoque físico</option>
+                  <option value="reserved_desc">Maior quantidade reservada</option>
+                  <option value="available_asc">Menor saldo disponível</option>
+                </select>
+              </div>
+              <button type="button" className="stockMaterialFilterClear" onClick={() => { setStockSearch(""); setStockStatusFilter("Todos"); setStockReservationFilter("Todos"); setStockSort("name"); }}>Limpar filtros</button>
+            </div>}
+            {stockLoading && stockMaterials.length === 0 ? (
+              <div className="emptyTable">Carregando materiais...</div>
+            ) : !visibleStockMaterials.length ? (
+              <div className="emptyTable">
+                Nenhum material encontrado para os filtros selecionados.
+              </div>
+            ) : (
+              <div className="stockMaterialCardsGrid">
+                {pageItems("materials", visibleStockMaterials).map(m => {
                   const reserved = reservedByMaterial[m.id] || 0;
-                  const available = Number(m.quantity)-reserved;
+                  const available = Number(m.quantity) - reserved;
                   const low = canManageStock && available <= Number(m.minimum_quantity);
-                  return <tr key={m.id}>
-                    <td><div style={{display:"flex",alignItems:"center",gap:10}}>{materialImageUrls[m.id]?<img src={materialImageUrls[m.id]} alt="" style={{width:44,height:44,objectFit:"cover",borderRadius:8,border:"1px solid #e7e8ef",flexShrink:0}}/>:<span style={{width:44,height:44,borderRadius:8,background:"#f5f1fa",display:"grid",placeItems:"center",color:"#8a62b1",flexShrink:0}}><Package size={18}/></span>}<div><b style={{display:"block",fontSize:15,fontWeight:700,color:"#7A1BD8",lineHeight:1.35}}>{m.name}</b>{m.description&&<span style={{display:"block",fontSize:12,fontWeight:400,color:"#858397",marginTop:4,lineHeight:1.45}}>{m.description}</span>}</div></div></td>
-                    <td>{m.sku||"—"}</td>
-                    <td>{Number(m.quantity).toLocaleString("pt-BR",{maximumFractionDigits:2})} {m.unit}</td>
-                    {canManageStock&&<><td>{reserved.toLocaleString("pt-BR",{maximumFractionDigits:2})} {m.unit}</td><td><b>{available.toLocaleString("pt-BR",{maximumFractionDigits:2})} {m.unit}</b></td></>}
-                    <td>{Number(m.minimum_quantity).toLocaleString("pt-BR",{maximumFractionDigits:2})} {m.unit}</td>
-                    <td><span className={`status ${low?"red":"green"}`}>{low?"Estoque baixo":"Regular"}</span></td>
-                    {canManageStock&&<td><div style={{display:"flex",alignItems:"center",gap:10}}><button className="textButton" onClick={()=>openEditMaterial(m)}>Editar</button><button className="textButton" onClick={()=>{setMovementForm({material_id:m.id,movement_type:"entrada",quantity:"",request_id:"",notes:""});setShowStockMovement(true)}}>Movimentar</button></div></td>}
-                  </tr>;
+
+                  return (
+                    <article
+                      key={m.id}
+                      className="stockMaterialCard"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedMaterial(m)}
+                      onKeyDown={event => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedMaterial(m);
+                        }
+                      }}
+                    >
+                      <div className="stockMaterialCardImage">
+                        {materialImageUrls[m.id] ? (
+                          <img src={materialImageUrls[m.id]} alt={m.name} />
+                        ) : (
+                          <div className="stockMaterialCardImagePlaceholder">
+                            <Package size={34} />
+                            <span>Sem imagem</span>
+                          </div>
+                        )}
+
+                        <span className={`stockMaterialCardStatus ${low ? "isLow" : "isRegular"}`}>
+                          {low ? "Estoque baixo" : "Regular"}
+                        </span>
+                      </div>
+
+                      <div className="stockMaterialCardContent">
+                        <div className="stockMaterialCardHeading">
+                          <div className="stockMaterialCardTitle">
+                            <h4>{m.name}</h4>
+                            <span>{m.sku || "Sem código"}</span>
+                          </div>
+                          <span className="stockMaterialCardUnit">{m.unit}</span>
+                        </div>
+
+                        {m.description ? (
+                          <p className="stockMaterialCardDescription">{m.description}</p>
+                        ) : (
+                          <p className="stockMaterialCardDescription isEmpty">
+                            Sem descrição cadastrada
+                          </p>
+                        )}
+
+                        <div className={`stockMaterialCardMetrics ${canManageStock ? "" : "singleMetric"}`}>
+                          <div className="stockMaterialCardMetric">
+                            <span>Estoque físico</span>
+                            <strong>
+                              {Number(m.quantity).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}
+                            </strong>
+                          </div>
+
+                          {canManageStock && (
+                            <>
+                              <div className="stockMaterialCardMetric">
+                                <span>Reservado</span>
+                                <strong>
+                                  {reserved.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}
+                                </strong>
+                              </div>
+
+                              <div className="stockMaterialCardMetric availableMetric">
+                                <span>Disponível</span>
+                                <strong>
+                                  {available.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}
+                                </strong>
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="stockMaterialCardFooter">
+                          <span className="stockMaterialCardMinimum">
+                            Mínimo: {Number(m.minimum_quantity).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} {m.unit}
+                          </span>
+
+                          {canManageStock && (
+                            <div className="stockMaterialCardActions" onClick={event => event.stopPropagation()}>
+                              <button
+                                type="button"
+                                className="stockMaterialCardEdit"
+                                onClick={() => openEditMaterial(m)}
+                              >
+                                Editar
+                              </button>
+
+                              <button
+                                type="button"
+                                className="stockMaterialCardMove"
+                                onClick={() => {
+                                  setMovementForm({
+                                    material_id: m.id,
+                                    movement_type: "entrada",
+                                    quantity: "",
+                                    request_id: "",
+                                    notes: ""
+                                  });
+                                  setShowStockMovement(true);
+                                }}
+                              >
+                                Movimentar
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
                 })}
-              </tbody></table></div>}<Pagination {...paginationProps("materials",filteredMaterials.length)}/>
+              </div>
+            )}
+            <Pagination {...paginationProps("materials", visibleStockMaterials.length)}/>
           </div>}
           {canManageStock && stockSection==="materiais" && <>
             <style>{`
+              .stockMaterialFilters{display:grid;grid-template-columns:minmax(190px,1.2fr) minmax(170px,1fr) minmax(190px,1.1fr) auto;gap:12px;align-items:end;margin:16px 0 20px;padding:15px;border:1px solid #ece8f2;border-radius:12px;background:#fcfbfe}
+              .stockMaterialFilterField{display:grid;gap:7px;min-width:0}
+              .stockMaterialFilterField label{font-size:11px;font-weight:700;color:#656276}
+              .stockMaterialFilterField select{width:100%;height:40px;min-width:0;padding:0 11px;border:1px solid #e1e2ea;border-radius:9px;background:#fff;color:#292837;font-size:12px;font-weight:500;font-family:inherit;outline:none}
+              .stockMaterialFilterField select:focus{border-color:#9b5cdb;box-shadow:0 0 0 3px rgba(122,27,216,.10)}
+              .stockMaterialFilterClear{height:40px;padding:0 13px;border:1px solid #e1d5ef;border-radius:9px;background:#fff;color:#7624c7;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+              .stockMaterialFilterClear:hover{background:#f5edff}
+              @media(max-width:900px){.stockMaterialFilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+              @media(max-width:520px){.stockMaterialFilters{grid-template-columns:1fr}}
               .stockReportFilters{padding:22px 24px;margin:18px 0;border:1px solid #e7e8ef;background:linear-gradient(135deg,#fff 0%,#fcfbff 100%);box-shadow:0 5px 18px rgba(31,24,55,.035)}
               .stockReportTop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
               .stockReportTitle{display:flex;align-items:center;gap:11px}
@@ -379,6 +617,191 @@ export default function Estoque({
                 </tbody></table></div>}<Pagination {...paginationProps("stockMovements",filteredStockMovements.length)}/>
             </section>
           </>}
+      {selectedMaterial && (
+        <div
+          id="materialDetailOverlay"
+          className="overlay stockMaterialDetailOverlay"
+          onClick={() => setSelectedMaterial(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="materialDetailTitle"
+            className="modal materialOrderDetailModal stockMaterialDetailModal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modalHead">
+              <div>
+                <span className="eyebrow">DETALHES DO MATERIAL</span>
+                <h2 id="materialDetailTitle">{selectedMaterial.name}</h2>
+                <p>Informações cadastrais e posição atual do estoque.</p>
+              </div>
+
+              <button
+                type="button"
+                className="iconButton"
+                onClick={() => setSelectedMaterial(null)}
+                aria-label="Fechar detalhes"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="stockMaterialBody">
+              <div className="stockMaterialOverview">
+                <div className="stockMaterialImage">
+                  {materialImageUrls[selectedMaterial.id] ? (
+                    <img
+                      src={materialImageUrls[selectedMaterial.id]}
+                      alt={selectedMaterial.name}
+                    />
+                  ) : (
+                    <Package size={42} />
+                  )}
+                </div>
+
+                <div className="stockMaterialInfo">
+                  <div className="panelHead">
+                    <div>
+                      <h3>Dados cadastrais</h3>
+                      <p>Identificação e características do material.</p>
+                    </div>
+                  </div>
+
+                  <div className="detailGrid stockMaterialDataGrid">
+                    <div>
+                      <small>SKU / Código</small>
+                      <b>{selectedMaterial.sku || "Não informado"}</b>
+                    </div>
+
+                    <div>
+                      <small>Unidade</small>
+                      <b>{selectedMaterial.unit || "Não informada"}</b>
+                    </div>
+
+                    <div>
+                      <small>Situação do cadastro</small>
+                      <span className={`status ${selectedMaterial.active ? "green" : "red"}`}>
+                        {selectedMaterial.active ? "Ativo" : "Inativo"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="stockMaterialDescription notice">
+                <small>DESCRIÇÃO DO MATERIAL</small>
+                <p>
+                  {selectedMaterial.description || "Nenhuma descrição cadastrada."}
+                </p>
+              </div>
+
+              {(() => {
+                const physical = Number(selectedMaterial.quantity) || 0;
+                const reserved = Number(reservedByMaterial[selectedMaterial.id] || 0);
+                const available = physical - reserved;
+                const minimum = Number(selectedMaterial.minimum_quantity) || 0;
+                const isLow = available <= minimum;
+
+                const numberFormat = (value: number) =>
+                  new Intl.NumberFormat("pt-BR", {
+                    maximumFractionDigits: 2,
+                  }).format(value);
+
+                return (
+                  <section className="stockMaterialPosition">
+                    <div className="panelHead">
+                      <div>
+                        <h3>Posição do estoque</h3>
+                        <p>Quantidades físicas, reservadas e disponíveis.</p>
+                      </div>
+                    </div>
+
+                    <div className="detailGrid stockMaterialMetrics">
+                      <div className="stockMetric">
+                        <small>Estoque físico</small>
+                        <b>{numberFormat(physical)}</b>
+                        <span>{selectedMaterial.unit}</span>
+                      </div>
+
+                      <div className="stockMetric">
+                        <small>Reservado</small>
+                        <b>{numberFormat(reserved)}</b>
+                        <span>{selectedMaterial.unit}</span>
+                      </div>
+
+                      <div className={`stockMetric ${available <= 0 ? "isUnavailable" : "isAvailable"}`}>
+                        <small>Disponível</small>
+                        <b>{numberFormat(available)}</b>
+                        <span>{selectedMaterial.unit}</span>
+                      </div>
+                    </div>
+
+                    <div className={`stockMaterialMinimum ${isLow ? "isLow" : "isAdequate"}`}>
+                      <div>
+                        <small>Estoque mínimo</small>
+                        <strong>
+                          {numberFormat(minimum)} {selectedMaterial.unit}
+                        </strong>
+                      </div>
+
+                      <span className={`status ${isLow ? "amber" : "green"}`}>
+                        {isLow ? "Abaixo do mínimo" : "Estoque adequado"}
+                      </span>
+                    </div>
+                  </section>
+                );
+              })()}
+            </div>
+
+            <div className="modalActions materialOrderActions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setSelectedMaterial(null)}
+              >
+                Fechar
+              </button>
+
+              {canManageStock && (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      const material = selectedMaterial;
+                      setSelectedMaterial(null);
+                      openEditMaterial(material);
+                    }}
+                  >
+                    Editar material
+                  </button>
+
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => {
+                      const material = selectedMaterial;
+                      setSelectedMaterial(null);
+                      setMovementForm({
+                        material_id: material.id,
+                        movement_type: "entrada",
+                        quantity: "",
+                        request_id: "",
+                        notes: "",
+                      });
+                      setShowStockMovement(true);
+                    }}
+                  >
+                    <ArrowUpRight size={16} />
+                    Movimentar estoque
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

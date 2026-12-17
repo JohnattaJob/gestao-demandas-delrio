@@ -1,9 +1,9 @@
-﻿import type { ReactNode } from "react";
+import type { ReactNode } from "react";
 
 type StatProps = {
   icon: ReactNode;
   label: string;
-  value: number;
+  value: ReactNode;
   tone: string;
 };
 
