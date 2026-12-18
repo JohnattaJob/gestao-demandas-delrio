@@ -24,6 +24,7 @@ type SidebarProps = {
   taskCount: number;
   userName: string | null;
   userRole: UserRole;
+  canViewSettings: boolean;
   onSignOut: () => void | Promise<void>;
 };
 
@@ -47,6 +48,7 @@ export default function Sidebar({
   taskCount,
   userName,
   userRole,
+  canViewSettings,
   onSignOut,
 }: SidebarProps) {
   const displayName = userName || "Usuário";
@@ -94,6 +96,7 @@ export default function Sidebar({
       <div className="navLabel">MENU PRINCIPAL</div>
 
       {navigation
+        .filter(item => item.name !== "Configurações" || canViewSettings)
         .filter((item) => !item.adminOnly || userRole === "admin")
         .map(({ name, icon: Icon }) => (
           <button
