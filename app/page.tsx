@@ -404,17 +404,70 @@ export default function Home() {
   async function openNotification(notification:AppNotification) {
     if (!notification.is_read) await markNotificationRead(notification.id);
     setShowNotifications(false);
+    setDataError("");
+
     if (notification.request_id) {
-      const request = tasks.find(item => item.id === notification.request_id);
+      let request = tasks.find(item => item.id === notification.request_id);
+
+      // O estado local pode estar desatualizado ou ainda não conter a solicitação.
+      // A consulta individual respeita as políticas RLS do usuário autenticado.
+      if (!request && supabase) {
+        const {data,error} = await supabase
+          .from("requests")
+          .select("id,protocol,title,description,area_id,requester_id,owner_id,priority,status,due_date,created_at,completed_at,deleted_at, area:areas!requests_area_id_fkey(name), owner:profiles!requests_owner_id_fkey(full_name), requester:profiles!requests_requester_id_fkey(full_name), request_areas(area_id,owner_id,status,is_primary,completed_at,area:areas(name),owner:profiles(full_name))")
+          .eq("id",notification.request_id)
+          .is("deleted_at",null)
+          .maybeSingle();
+
+        if (error) {
+          setDataError("Não foi possível abrir a solicitação desta notificação: " + error.message);
+          return;
+        }
+
+        if (data) {
+          const assignments:AreaAssignment[] = ((data as any).request_areas||[]).map((ra:any)=>({
+            areaId:ra.area_id,
+            area:ra.area?.name||"Área não definida",
+            ownerId:ra.owner_id,
+            owner:ra.owner?.full_name||"Não atribuído",
+            status:dbToStatus[ra.status]||"Recebida",
+            isPrimary:!!ra.is_primary,
+            completedAt:ra.completed_at||null
+          }));
+          const primary=assignments.find(a=>a.isPrimary);
+          const row=data as any;
+          request={
+            id:row.id,
+            protocol:Number(row.protocol),
+            title:row.title,
+            area:primary?.area||row.area?.name||"Área não definida",
+            areaId:primary?.areaId||row.area_id,
+            owner:primary?.owner||row.owner?.full_name||"Não atribuído",
+            ownerId:primary?.ownerId||row.owner_id,
+            requester:row.requester?.full_name||"Solicitante",
+            requesterId:row.requester_id,
+            priority:dbToPriority[row.priority]||"Média",
+            status:dbToStatus[row.status]||"Recebida",
+            due:row.due_date,
+            created:row.created_at?.slice(0,10)||"",
+            completedAt:row.completed_at||null,
+            description:row.description||"",
+            areaAssignments:assignments
+          };
+          setTasks(old=>old.some(item=>item.id===request!.id)?old:[request!,...old]);
+        }
+      }
+
       if (request) {
         setActive("Solicitações");
         setSelected(request);
         setSelectedMaterialOrder(null);
       } else {
-        setDataError("A solicitação desta notificação não está disponível para sua conta.");
+        setDataError("A solicitação desta notificação não está disponível para sua conta ou foi excluída.");
       }
       return;
     }
+
     if (notification.material_order_id) {
       const alreadyViewingOrders = active === "Pedidos de Materiais";
       setActive("Pedidos de Materiais");
