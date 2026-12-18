@@ -22,6 +22,7 @@ export type Profile = {
   area_ids?: string[];
   active: boolean;
   stock_manager: boolean;
+  settings_access?: boolean;
 };
 
 export type AreaAssignment = {

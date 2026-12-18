@@ -91,3 +91,16 @@
   .drSettings .drRow .drButtons { justify-content: flex-start; }
   .drSettings .drRow button { min-height: 40px; }
 }
+
+.teamMemberModal .settingsGrant {
+  margin-top: 16px; padding: 16px 18px; border: 1px solid #e3e5ed; border-radius: 14px;
+}
+.teamMemberModal .settingsGrant label {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-size: 14px;
+}
+.teamMemberModal .settingsGrant input[type=checkbox] {
+  flex: 0 0 18px; width: 18px; height: 18px; margin: 0; accent-color: var(--purple);
+}
+.teamMemberModal .settingsGrant :is(small,p) {
+  display: block; margin: 5px 0 0; color: #666579; font-size: 12px; font-weight: 400;
+}

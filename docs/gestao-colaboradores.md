@@ -1,13 +1,18 @@
 # Gestão de colaboradores
 
-Em Configurações, todos os usuários ativos com e-mail podem solicitar um link para alterar a própria senha. Somente administradores ativos veem a gestão e podem convidar ou solicitar a redefinição de outra conta. O titular define a senha no portal.
+Configurações aparece para administradores ativos e para usuários ativos com permissão individual. Gestores e colaboradores começam sem essa permissão. Para conceder ou revogar, abra Colaboradores → Editar acesso → Exibir Configurações, revise e confirme. A permissão libera Áreas e Minha conta. Quem não vê Configurações pode usar Esqueci minha senha na tela de login.
+
+A interface consulta o acesso no carregamento, ao voltar à janela e a cada 30 segundos com a seção aberta. A inativação suspende o acesso. Revogue a permissão se não quiser restabelecê-la na reativação.
+Somente administradores ativos veem a gestão e podem convidar ou solicitar a redefinição de outra conta. O titular define a senha no portal.
 
 1. Escolha **Novo colaborador**, informe nome e e-mail e confira o endereço antes de enviar. O convite é enviado imediatamente. O perfil inicial criado pelo gatilho existente é Colaborador, sem áreas. O acesso básico pode começar assim que o convite for aceito.
-2. Selecione **Editar acesso** na lista filtrada e confira o nome. Escolha o perfil, as áreas, a situação e a permissão de estoque. Administradores já gerenciam o estoque. Revise o resumo e confirme. As duas rotinas de gravação existentes são independentes. Se a segunda falhar, confira a permissão de estoque e tente salvá-la novamente.
+2. Selecione **Editar acesso** na lista filtrada e confira o nome. Escolha o perfil, as áreas, a situação e a permissão de estoque. Administradores já gerenciam o estoque. Revise o resumo e confirme. As gravações de cadastro, estoque e acesso à seção são independentes. Se uma falhar, atualize a lista e confira o que já foi salvo.
 3. Na aba **Colaboradores**, selecione o ícone de chave na coluna **Ações**, confira o destinatário e escolha **Enviar link**. O titular deve abrir o e-mail e definir a senha. Para contas inativas, confira a situação antes de reativar. Desativar mantém o histórico.
 4. Para o primeiro acesso, abra o link de convite em uma janela sem sessão de outro usuário. Defina e confirme a senha e entre novamente.
 
 ## Homologação e publicação
+
+Execute uma vez supabase/migration_settings_access.sql no SQL Editor do projeto de homologação. A tabela de permissões começa vazia. Confira se o menu fica oculto para gestor e colaborador, conceda acesso individual e teste a revogação. Confira também que o acesso delegado não mostra a aba Colaboradores nem Auditoria e que as operações administrativas permanecem bloqueadas. Aplique a migração na produção somente após homologação e antes da nova interface.
 
 - Use um projeto Supabase de teste, com remetente e SMTP configurados e conta de teste autorizada. Confirme o gatilho on_auth_user_created e as RPCs admin_update_profile_areas e admin_set_stock_permission com validação administrativa no banco. Não execute schema.sql sobre um banco existente.
 - Configure a URL permitida de redirecionamento do Auth com a origem do portal e barra final. Os modelos de convite e recuperação devem conservar o link de confirmação do Supabase e o fluxo implícito, com type=invite ou type=recovery. O cliente usa sessão por aba.
