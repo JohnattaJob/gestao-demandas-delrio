@@ -23,10 +23,8 @@ import Estoque from "@/features/estoque/components/Estoque";
 import Relatorios from "@/features/relatorios/components/Relatorios";
 import Configuracoes from "@/features/configuracoes/components/Configuracoes";
 import StatusBadge from "@/components/ui/StatusBadge";
-import type { Status, Priority, AreaAssignment, Task } from "@/types";
+import type { Status, Priority, AreaAssignment, Task, Area, Profile } from "@/types";
 
-type Area = { id: string; name: string };
-type Profile = { id: string; full_name: string; email: string | null; role: "admin" | "gestor" | "colaborador"; area_id: string | null; area_ids?: string[]; active: boolean; stock_manager: boolean };
 type AreaMember = { profile_id: string; full_name: string };
 type RequestComment = { id: string; request_id: string; author_id: string; body: string; created_at: string; author_name: string };
 type RequestDetailDraft = Pick<Task, "title" | "due" | "description" | "priority"> & { areaAssignments: AreaAssignment[] };
