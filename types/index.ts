@@ -151,6 +151,7 @@ export type AppNotification = {
   message: string;
   notification_type: string;
   material_order_id: string | null;
+  request_id: string | null;
   is_read: boolean;
   created_at: string;
 };
