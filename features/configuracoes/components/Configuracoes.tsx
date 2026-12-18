@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { KeyRound, Layers, RefreshCw, UserPlus, X } from "lucide-react";
+import { KeyRound, Layers, RefreshCw, Search, UserPlus, Users, UserRound, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { Area, Profile } from "@/types";
 import "./gestao.css";
@@ -19,6 +19,7 @@ const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u0
 type Action = "invite" | Profile | null;
 
 export default function Configuracoes({ areas, members, profile, onEdit, onRefresh }: Props) {
+  const [section, setSection] = useState("team");
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
@@ -26,6 +27,13 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({ text: "", error: false });
   const admin = profile?.active && profile.role === "admin";
+  const current = !admin && section === "team" ? "account" : section;
+  const activeCount = members.filter(m => m.active).length;
+  const filters = [
+    { value: "", label: "Todos", count: members.length },
+    { value: "ativo", label: "Ativos", count: activeCount },
+    { value: "inativo", label: "Inativos", count: members.length - activeCount },
+  ];
   const areaList = (m: Profile) => areas.filter(a =>
     m.area_ids?.length ? m.area_ids.includes(a.id) : m.area_id === a.id
   ).map(a => a.name).join(" · ");
@@ -94,51 +102,90 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
         <p className="sub">Sua conta, áreas e acessos ao portal.</p>
       </div>
     </div>
-    <section className="panel drBar">
-      <div><h3>Minha conta</h3><p>{profile?.email} · {profile && roles[profile.role]}</p></div>
+    <nav className="drNav" aria-label="Seções das configurações">
+      {[
+        { id: "team", label: "Colaboradores", Icon: Users },
+        { id: "areas", label: "Áreas", Icon: Layers },
+        { id: "account", label: "Minha conta", Icon: UserRound },
+      ].filter(item => admin || item.id !== "team").map(({id, label, Icon}) =>
+        <button key={id} aria-pressed={current === id} onClick={() => {setSection(id);open(null);}}>
+          <Icon size={16}/>{label}
+        </button>
+      )}
+    </nav>
+    {!action && message}
+    {current === "account" && <section className="panel drBar">
+      <div><h3>{profile?.full_name || "Minha conta"}</h3><p>{profile?.email} · {profile && roles[profile.role]}</p></div>
       <button className="secondary" disabled={!profile?.email || busy} onClick={()=>open(profile)}>
         <KeyRound size={16}/> Alterar minha senha
       </button>
-    </section>
-    {!action && message}
-    {admin && <section className="panel">
+    </section>}
+    {admin && current === "team" && <section className="panel drTeam">
       <div className="drBar">
-        <div><h3>Gestão de colaboradores</h3>
-          <p>{members.filter(m=>m.active).length} ativos · {members.filter(m=>!m.active).length} inativos</p>
+        <div>
+          <h3>Gestão de colaboradores</h3>
+          <p>Gerencie perfis, áreas de atuação e permissões de estoque.</p>
         </div>
         <div className="drButtons">
-          <button className="secondary" disabled={busy} onClick={()=>void onRefresh()} aria-label="Atualizar lista"><RefreshCw size={16}/></button>
+          <button className="secondary drSquare" disabled={busy} onClick={()=>void onRefresh()} aria-label="Atualizar lista" title="Atualizar lista"><RefreshCw size={16}/></button>
           <button className="primary" disabled={busy} onClick={()=>open("invite")}><UserPlus size={16}/> Novo colaborador</button>
         </div>
       </div>
       <div className="drFilters">
-        <input type="search" aria-label="Buscar colaboradores" placeholder="Buscar por nome, e-mail ou área" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <div className="drSwitch" role="group" aria-label="Situação">
+          {filters.map(f => <button key={f.value} aria-pressed={status === f.value} onClick={()=>setStatus(f.value)}>
+            {f.label} <span>{f.count}</span>
+          </button>)}
+        </div>
+        <label className="drSearch">
+          <Search size={16}/>
+          <input type="search" aria-label="Buscar colaboradores" placeholder="Buscar por nome, e-mail ou área" value={search} onChange={e=>setSearch(e.target.value)}/>
+        </label>
         <select aria-label="Perfil de acesso" value={role} onChange={e=>setRole(e.target.value)}>
           <option value="">Todos os perfis</option>
           {Object.entries(roles).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </select>
-        <select aria-label="Situação" value={status} onChange={e=>setStatus(e.target.value)}>
-          <option value="">Todas as situações</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option>
-        </select>
-        <button className="secondary" onClick={()=>{setSearch("");setRole("");setStatus("");}}>Limpar filtros</button>
+        <button className="drClear" disabled={!search && !role && !status} onClick={()=>{setSearch("");setRole("");setStatus("");}}>Limpar filtros</button>
       </div>
-      {rows.length === 0 && <p>Nenhum colaborador encontrado. Confira os filtros ou atualize a lista.</p>}
-      {rows.map(m=><article key={m.id} className="drRow">
-        <div><strong>{m.full_name}{m.id===profile?.id && " (você)"}</strong><small>{m.email || "Sem e-mail"}</small></div>
-        <div>{roles[m.role]}{(m.stock_manager || m.role==="admin") && " · Estoque"}<small>{areaList(m) || "Sem área vinculada"}</small></div>
-        <span className={m.active ? "drActive" : "drInactive"}>{m.active ? "Ativo" : "Inativo"}</span>
-        <div className="drButtons">
-          <button className="secondary" onClick={()=>onEdit(m)}>Editar acesso</button>
-          {m.id!==profile?.id && <button className="secondary" disabled={!m.active || !m.email || busy}
-             onClick={()=>open(m)}>Redefinir senha</button>}
+      <div className="drTable" role="table" aria-label="Colaboradores cadastrados">
+        <div className="drHead" role="row">
+          {["Colaborador","Perfil","Áreas vinculadas","Estoque","Situação","Ações"].map(label=>
+            <div key={label} role="columnheader">{label}</div>)}
         </div>
-      </article>)}
+        {rows.map(m=>{
+          const own = m.id === profile?.id;
+          const passwordLabel = own ? "Alterar minha senha" : "Redefinir senha de " + m.full_name;
+          const initials = m.full_name.trim().split(/\s+/).slice(0,2).map(word=>word.charAt(0)).join("").toUpperCase();
+          return <div key={m.id} className="drRow" role="row">
+            <div className="drPerson" role="cell">
+              <span className="userAvatar" aria-hidden="true">{initials}</span>
+              <div><strong>{m.full_name}</strong>{own && <span className="drYou">Você</span>}
+                <small>{m.email || "Sem e-mail"}</small>
+              </div>
+            </div>
+            <div role="cell" data-title="Perfil">{roles[m.role]}</div>
+            <div role="cell" data-title="Áreas">{areaList(m) || "Sem vínculo"}</div>
+            <div role="cell" data-title="Estoque">{m.role === "admin" ? "Automático" : m.stock_manager ? "Gerencia" : "Não gerencia"}</div>
+            <div role="cell" data-title="Situação">
+              <span className={m.active ? "drActive" : "drInactive"}>{m.active ? "Ativo" : "Inativo"}</span>
+            </div>
+            <div className="drButtons" role="cell">
+              <button className="secondary" aria-label={"Editar acesso de " + m.full_name} onClick={()=>onEdit(m)}>Editar acesso</button>
+              <button className="secondary drSquare" title={passwordLabel} aria-label={passwordLabel}
+                disabled={!m.active || !m.email || busy} onClick={()=>open(m)}><KeyRound size={15}/></button>
+            </div>
+          </div>;
+        })}
+      </div>
+      <p className="drResults" role="status">{rows.length
+        ? `Exibindo ${rows.length} de ${members.length} ${members.length===1 ? "colaborador" : "colaboradores"}`
+        : "Nenhum colaborador encontrado. Confira os filtros ou atualize a lista."}</p>
     </section>}
-    <section className="panel">
+    {current === "areas" && <section className="panel">
       <h3>Áreas cadastradas</h3>
       <div className="areaList">{areas.map(a=><div key={a.id}><Layers size={17}/>{a.name}<span>Ativa</span></div>)}</div>
       <p className="notice">A prioridade é controlada por gestores e administradores.</p>
-    </section>
+    </section>}
     {action && <dialog ref={d=>{if(d && !d.open) d.showModal();}} aria-labelledby="drActionTitle"
        onCancel={e=>{e.preventDefault();if(!busy) open(null);}}>
       <form onSubmit={submit}>

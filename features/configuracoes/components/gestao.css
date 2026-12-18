@@ -5,11 +5,6 @@
 .drSettings .drButtons { justify-content: flex-end; gap: 8px; }
 .drSettings h2, .drSettings h3 { margin: 0; }
 .drSettings .drBar p, .drSettings small { display: block; margin: 5px 0 0; color: #666579; }
-.drSettings .drRow, .drSettings .drFilters {
-  display: grid; align-items: center; gap: 14px; grid-template-columns: 1.4fr 1fr auto auto;
-  padding: 16px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere;
-}
-.drSettings .drFilters { margin-top: 18px; grid-template-columns: 2fr 1fr 1fr auto; }
 .drSettings .drFilters :is(input,select), .drSettings dialog input {
   width: 100%; min-width: 0; background: white; border: 1px solid #dbdce5;
   border-radius: 10px; padding: 11px; color: var(--ink);
@@ -28,10 +23,71 @@
 .drSettings dialog label { font-weight: 700; gap: 7px; }
 .drSettings dialog p { margin: 0; line-height: 1.55; }
 .drSettings button:disabled { cursor: not-allowed; opacity: .55; }
-@media(max-width: 1140px) {
-  .drSettings .drFilters, .drSettings .drRow { grid-template-columns: 1fr 1fr; }
+.drSettings { container: settings / inline-size; min-width: 0; }
+.drSettings .drNav {
+  display: flex; gap: 22px; border-bottom: 1px solid var(--line);
+  margin-bottom: 18px; flex-wrap: wrap; row-gap: 4px;
 }
-@media(max-width: 650px) {
-  .drSettings .drFilters, .drSettings .drRow { grid-template-columns: 1fr; }
-  .drSettings .drButtons { justify-content: flex-start; }
+.drSettings :is(.drNav button,.drSwitch button,.drClear) {
+  background: transparent; color: #59596a; border: 0; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 7px; font-size: 13px;
+}
+.drSettings .drNav button { padding: 10px 3px 13px; border-bottom: 3px solid transparent; }
+.drSettings .drNav button[aria-pressed=true] { color: var(--purple); border-color: currentColor; }
+.drSettings .drTeam h3 { font-size: 17px; }
+.drSettings .drBar { overflow-wrap: anywhere; }
+.drSettings .drSquare { width: 36px; height: 36px; padding: 0; justify-content: center; }
+.drSettings .drFilters {
+  display: grid; grid-template-columns: auto minmax(200px,1fr) 165px auto;
+  align-items: center; gap: 12px; margin: 20px 0 16px;
+}
+.drSettings .drSwitch { display: flex; padding: 4px; border-radius: 10px; background: #f5f4f8; }
+.drSettings .drSwitch button { border-radius: 7px; padding: 8px 10px; flex: 1; justify-content: center; }
+.drSettings .drSwitch button[aria-pressed=true] {
+  color: var(--purple); background: white; box-shadow: 0 1px 4px #30204420;
+}
+.drSettings .drSwitch span { font-variant-numeric: tabular-nums; font-size: 12px; }
+.drSettings .drClear { color: var(--purple); padding: 8px 2px; }
+.drSettings .drSearch { position: relative; display: block; min-width: 0; }
+.drSettings .drSearch svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #686577; }
+.drSettings .drFilters .drSearch input { padding-left: 36px; }
+.drSettings .drFilters :is(input,select) { height: 41px; font-size: 13px; }
+.drSettings :is(.drHead,.drRow) {
+  display: grid; gap: 14px; align-items: center; padding: 13px 12px;
+  grid-template-columns: minmax(200px,1.32fr) minmax(105px,.7fr) minmax(130px,1fr) minmax(96px,.56fr) 78px 166px;
+  font-size: 13px; overflow-wrap: anywhere;
+}
+.drSettings .drHead { background: #f6f5fa; border-radius: 9px; font-size: 12px; color: #575368; font-weight: 700; }
+.drSettings .drHead > :last-child { text-align: right; padding-right: 8px; }
+.drSettings .drRow { border-bottom: 1px solid var(--line); }
+.drSettings .drRow:hover { background: #fbf9ff; }
+.drSettings .drPerson { display: flex; gap: 11px; align-items: center; }
+.drSettings .drPerson > div { min-width: 0; }
+.drSettings .drPerson small { font-size: 12px; margin-top: 3px; }
+.drSettings .drYou { display: inline-block; color: var(--purple); font-size: 11px; font-weight: 700; margin-left: 6px; }
+.drSettings .drRow .drButtons { flex-wrap: nowrap; }
+.drSettings .drRow button { white-space: nowrap; min-height: 35px; }
+.drSettings .drRow .drSquare { flex-shrink: 0; }
+.drSettings .drResults { color: #666579; margin: 14px 0 0; font-size: 12px; }
+.drSettings :is(button,input,select):focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+@container settings (max-width: 965px) {
+  .drSettings .drFilters { grid-template-columns: 1fr 1fr; }
+  .drSettings .drSwitch { grid-column: 1 / -1; }
+  .drSettings .drClear { grid-column: 1 / -1; justify-self: end; }
+  .drSettings .drHead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; }
+  .drSettings .drRow { grid-template-columns: 1fr 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; margin-top: 12px; }
+  .drSettings .drRow [data-title]::before { content: attr(data-title); display: block; font-size: 11px; margin-bottom: 6px; color: #666579; }
+  .drSettings .drPerson { grid-column: 1 / -1; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .drSettings .drRow .drButtons { grid-column: 1 / -1; }
+}
+@container settings (max-width: 550px) {
+  .drSettings .drNav { gap: 10px; }
+  .drSettings .drNav button { font-size: 12px; padding-inline: 0; }
+  .drSettings .drNav svg { display: none; }
+  .drSettings .drSwitch button { padding: 9px 2px; gap: 4px; font-size: 12px; }
+  .drSettings .drFilters { grid-template-columns: minmax(0,1fr) auto; }
+  .drSettings .drSearch { grid-column: 1 / -1; }
+  .drSettings .drClear { grid-column: 2; }
+  .drSettings .drRow .drButtons { justify-content: flex-start; }
+  .drSettings .drRow button { min-height: 40px; }
 }

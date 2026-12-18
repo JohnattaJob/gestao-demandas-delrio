@@ -4,7 +4,7 @@ Em Configurações, todos os usuários ativos com e-mail podem solicitar um link
 
 1. Escolha **Novo colaborador**, informe nome e e-mail e confira o endereço antes de enviar. O convite é enviado imediatamente. O perfil inicial criado pelo gatilho existente é Colaborador, sem áreas. O acesso básico pode começar assim que o convite for aceito.
 2. Selecione **Editar acesso** na lista filtrada e confira o nome. Escolha o perfil, as áreas, a situação e a permissão de estoque. Administradores já gerenciam o estoque. Revise o resumo e confirme. As duas rotinas de gravação existentes são independentes. Se a segunda falhar, confira a permissão de estoque e tente salvá-la novamente.
-3. Em **Redefinir senha**, confira o destinatário e escolha **Enviar link**. O titular deve abrir o e-mail e definir a senha. Para contas inativas, confira a situação antes de reativar. Desativar mantém o histórico.
+3. Na aba **Colaboradores**, selecione o ícone de chave na coluna **Ações**, confira o destinatário e escolha **Enviar link**. O titular deve abrir o e-mail e definir a senha. Para contas inativas, confira a situação antes de reativar. Desativar mantém o histórico.
 4. Para o primeiro acesso, abra o link de convite em uma janela sem sessão de outro usuário. Defina e confirme a senha e entre novamente.
 
 ## Homologação e publicação
