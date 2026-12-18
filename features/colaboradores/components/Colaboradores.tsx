@@ -46,7 +46,7 @@ export default function Colaboradores({
 
         {isAdmin && (
           <div className="notice">
-            Para adicionar uma pessoa, primeiro crie o usuário em Supabase → Authentication → Users → Add user. O banco cria o perfil automaticamente. Depois atualize esta lista para gerenciar sua área e função.
+            Para convidar usuários e redefinir senhas, acesse Configurações → Gestão de colaboradores.
           </div>
         )}
 
