@@ -247,14 +247,13 @@ DECLARE
   v_protocol bigint;
   v_title text;
   v_area_name text;
-  v_requester_id uuid;
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW.owner_id IS NOT DISTINCT FROM OLD.owner_id THEN
     RETURN NEW;
   END IF;
 
-  SELECT r.protocol, r.title, r.requester_id, a.name
-    INTO v_protocol, v_title, v_requester_id, v_area_name
+  SELECT r.protocol, r.title, a.name
+    INTO v_protocol, v_title, v_area_name
   FROM public.requests r
   JOIN public.areas a ON a.id = NEW.area_id
   JOIN public.profiles p ON p.id = NEW.owner_id
@@ -265,8 +264,7 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.owner_id <> v_requester_id THEN
-    INSERT INTO public.notifications (
+  INSERT INTO public.notifications (
       recipient_id, title, message, notification_type, request_id
     )
     VALUES (
@@ -276,8 +274,7 @@ BEGIN
         ' foi atribuída a você na área ' || v_area_name || '.',
       'request_area_assigned',
       NEW.request_id
-    );
-  END IF;
+  );
 
   RETURN NEW;
 END;
