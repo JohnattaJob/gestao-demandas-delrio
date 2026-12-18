@@ -9,6 +9,7 @@ create table if not exists public.notifications (
   message text not null,
   notification_type text not null,
   material_order_id uuid references public.material_orders(id) on delete cascade,
+  request_id uuid references public.requests(id) on delete cascade,
   is_read boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -225,3 +226,70 @@ begin
   end if;
 end;
 $$;
+
+-- Compatibilidade com instalações que já possuem a tabela de notificações.
+ALTER TABLE public.notifications
+  ADD COLUMN IF NOT EXISTS request_id uuid
+  REFERENCES public.requests(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS notifications_request_id_idx
+  ON public.notifications(request_id)
+  WHERE request_id IS NOT NULL;
+
+-- Notifica o responsável sempre que uma área é atribuída ou reatribuída.
+CREATE OR REPLACE FUNCTION public.notify_request_area_assignment()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_protocol bigint;
+  v_title text;
+  v_area_name text;
+  v_requester_id uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.owner_id IS NOT DISTINCT FROM OLD.owner_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT r.protocol, r.title, r.requester_id, a.name
+    INTO v_protocol, v_title, v_requester_id, v_area_name
+  FROM public.requests r
+  JOIN public.areas a ON a.id = NEW.area_id
+  JOIN public.profiles p ON p.id = NEW.owner_id
+  WHERE r.id = NEW.request_id
+    AND p.active = true;
+
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.owner_id <> v_requester_id THEN
+    INSERT INTO public.notifications (
+      recipient_id, title, message, notification_type, request_id
+    )
+    VALUES (
+      NEW.owner_id,
+      'Nova solicitação atribuída a você',
+      'A solicitação #' || v_protocol || ' — ' || v_title ||
+        ' foi atribuída a você na área ' || v_area_name || '.',
+      'request_area_assigned',
+      NEW.request_id
+    );
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.notify_request_area_assignment()
+  FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS request_area_assignment_notification_trigger
+  ON public.request_areas;
+
+CREATE TRIGGER request_area_assignment_notification_trigger
+  AFTER INSERT OR UPDATE OF owner_id ON public.request_areas
+  FOR EACH ROW
+  EXECUTE FUNCTION public.notify_request_area_assignment();
