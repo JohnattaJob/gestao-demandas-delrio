@@ -9,3 +9,42 @@ dist/
 *.tsbuildinfo
 .vinext/
 .cloudflare/
+
+
+# ==========================================
+# DELRIO - Backups de desenvolvimento
+# ==========================================
+backup/
+backups/
+*.backup
+*.backup-*
+*.backup_*
+*.bak
+*.bak-*
+*.bak_*
+*.pre-correcao-*
+*.pre-correcoes-*
+*.pre-integridade-*
+
+# ==========================================
+# Logs e arquivos de diagnostico
+# ==========================================
+*.log
+/build-log.txt
+/dashboard-extract.txt
+/estoque-bloco-analise.txt
+/rollback-test.json
+
+# ==========================================
+# Pacotes locais de desenvolvimento
+# ==========================================
+/modernizacao_*.zip
+/supabase.zip
+
+# ==========================================
+# Arquivos temporarios
+# ==========================================
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db

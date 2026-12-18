@@ -1,227 +1,203 @@
 -- Central de notificações da Gestão de Demandas DelRio
--- Execute uma única vez no SQL Editor do Supabase, depois das migrações de Pedidos de Materiais
--- e da migração multiárea. Não altera nem remove pedidos existentes.
+-- Executar após as migrações de Pedidos de Materiais e de solicitações multiárea.
+--
+-- Esta migration preserva a implementação de notificações de pedidos de materiais
+-- já instalada em produção. Não substitui notify_material_order_events() nem
+-- recria material_order_notifications_trigger.
 
-create table if not exists public.notifications (
-  id uuid primary key default gen_random_uuid(),
-  recipient_id uuid not null references public.profiles(id) on delete cascade,
-  title text not null,
-  message text not null,
-  notification_type text not null,
-  material_order_id uuid references public.material_orders(id) on delete cascade,
-  is_read boolean not null default false,
-  created_at timestamptz not null default now()
+-- Cria a tabela somente em instalações nas quais ela ainda não exista.
+-- Em instalações existentes, a estrutura e os privilégios atuais são preservados.
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  recipient_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  message text NOT NULL,
+  notification_type text NOT NULL,
+  material_order_id uuid REFERENCES public.material_orders(id) ON DELETE CASCADE,
+  request_id uuid,
+  is_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
-create index if not exists notifications_recipient_created_idx
-  on public.notifications(recipient_id, created_at desc);
-create index if not exists notifications_unread_idx
-  on public.notifications(recipient_id, is_read)
-  where is_read = false;
+-- Compatibilidade com instalações nas quais a tabela já existia sem request_id.
+ALTER TABLE public.notifications
+  ADD COLUMN IF NOT EXISTS request_id uuid;
 
-alter table public.notifications enable row level security;
-
-drop policy if exists notifications_read_own on public.notifications;
-create policy notifications_read_own
-  on public.notifications for select to authenticated
-  using (recipient_id = (select auth.uid()));
-
-drop policy if exists notifications_update_own on public.notifications;
-create policy notifications_update_own
-  on public.notifications for update to authenticated
-  using (recipient_id = (select auth.uid()))
-  with check (recipient_id = (select auth.uid()));
-
-revoke insert, delete on public.notifications from anon, authenticated;
-revoke update on public.notifications from anon, authenticated;
-grant select on public.notifications to authenticated;
-grant update (is_read) on public.notifications to authenticated;
-
-create or replace function public.notify_material_order_events()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_protocol bigint;
-  v_area_name text;
-  v_title text;
-  v_message text;
-  v_type text;
-begin
-  select mo.protocol, a.name
-    into v_protocol, v_area_name
-  from public.material_orders mo
-  join public.areas a on a.id = mo.area_id
-  join public.profiles p on p.id = mo.requester_id
-  where mo.id = new.id;
-
-  if tg_op = 'INSERT' then
-    if new.status = 'aguardando_aprovacao_gestor' then
-      insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-      select distinct p.id,
-        'Pedido de materiais aguardando aprovação',
-        'O pedido #' || v_protocol || ' da área ' || v_area_name || ' aguarda sua aprovação.',
-        'material_order_pending_manager',
-        new.id
-      from public.profiles p
-      where p.active = true
-        and (
-          p.role = 'admin'
-          or (
-            p.role = 'gestor'
-            and (
-              p.area_id = new.area_id
-              or exists (
-                select 1 from public.profile_areas pa
-                where pa.profile_id = p.id and pa.area_id = new.area_id
-              )
-            )
-          )
-        );
-    elsif new.status = 'aguardando_aprovacao_estoque' then
-      insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-      select p.id,
-        'Pedido aguardando aprovação do estoque',
-        'O pedido #' || v_protocol || ' da área ' || v_area_name || ' aguarda análise do estoque.',
-        'material_order_pending_stock',
-        new.id
-      from public.profiles p
-      where p.active = true and (p.role = 'admin' or p.stock_manager = true);
-    end if;
-    return new;
-  end if;
-
-  if new.status is not distinct from old.status then
-    return new;
-  end if;
-
-  if new.status = 'aguardando_aprovacao_estoque' then
-    v_title := 'Pedido aprovado pelo gestor';
-    v_message := 'Seu pedido #' || v_protocol || ' foi aprovado pelo gestor e aguarda aprovação do estoque.';
-    v_type := 'material_order_manager_approved';
-
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (new.requester_id,v_title,v_message,v_type,new.id);
-
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    select p.id,
-      'Pedido aguardando aprovação do estoque',
-      'O pedido #' || v_protocol || ' da área ' || v_area_name || ' aguarda análise do estoque.',
-      'material_order_pending_stock',
-      new.id
-    from public.profiles p
-    where p.active = true and (p.role = 'admin' or p.stock_manager = true);
-
-  elsif new.status = 'rejeitado_gestor' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (
-      new.requester_id,
-      'Pedido reprovado pelo gestor',
-      'Seu pedido #' || v_protocol || ' foi reprovado pelo gestor.' ||
-        case when nullif(trim(new.rejection_reason),'') is not null then ' Motivo: ' || new.rejection_reason else '' end,
-      'material_order_manager_rejected',
-      new.id
-    );
-
-  elsif new.status = 'rejeitado_estoque' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (
-      new.requester_id,
-      'Pedido reprovado pelo estoque',
-      'Seu pedido #' || v_protocol || ' foi reprovado pelo estoque.' ||
-        case when nullif(trim(new.rejection_reason),'') is not null then ' Motivo: ' || new.rejection_reason else '' end,
-      'material_order_stock_rejected',
-      new.id
-    );
-
-  elsif new.status = 'em_separacao' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (
-      new.requester_id,
-      'Pedido aprovado pelo estoque',
-      'Seu pedido #' || v_protocol || ' foi aprovado e os materiais estão em separação.',
-      'material_order_stock_approved',
-      new.id
-    );
-
-  elsif new.status = 'aguardando_retirada' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (
-      new.requester_id,
-      'Pedido liberado para retirada',
-      'Os materiais do pedido #' || v_protocol || ' estão disponíveis para retirada.',
-      'material_order_ready_for_pickup',
-      new.id
-    );
-
-  elsif new.status = 'concluido' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (
-      new.requester_id,
-      'Pedido de materiais concluído',
-      'A entrega do pedido #' || v_protocol || ' foi confirmada e o pedido está concluído.',
-      'material_order_completed',
-      new.id
-    );
-
-  elsif new.status = 'cancelado' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    values (
-      new.requester_id,
-      'Pedido de materiais cancelado',
-      'O pedido #' || v_protocol || ' foi cancelado.',
-      'material_order_cancelled',
-      new.id
-    );
-
-  elsif new.status = 'aguardando_aprovacao_gestor' then
-    insert into public.notifications(recipient_id,title,message,notification_type,material_order_id)
-    select distinct p.id,
-      'Pedido de materiais aguardando aprovação',
-      'O pedido #' || v_protocol || ' da área ' || v_area_name || ' aguarda sua aprovação.',
-      'material_order_pending_manager',
-      new.id
-    from public.profiles p
-    where p.active = true
-      and (
-        p.role = 'admin'
-        or (
-          p.role = 'gestor'
-          and (
-            p.area_id = new.area_id
-            or exists (
-              select 1 from public.profile_areas pa
-              where pa.profile_id = p.id and pa.area_id = new.area_id
-            )
-          )
-        )
-      );
-  end if;
-
-  return new;
-end;
+-- Mantém o histórico da notificação caso a solicitação seja excluída fisicamente.
+-- A coluna fica NULL; notificações antigas e o histórico não são apagados.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'public.notifications'::regclass
+      AND conname = 'notifications_request_id_fkey'
+  ) THEN
+    ALTER TABLE public.notifications
+      ADD CONSTRAINT notifications_request_id_fkey
+      FOREIGN KEY (request_id)
+      REFERENCES public.requests(id)
+      ON DELETE SET NULL;
+  END IF;
+END;
 $$;
 
-revoke all on function public.notify_material_order_events() from public, anon, authenticated;
+CREATE INDEX IF NOT EXISTS notifications_request_id_idx
+  ON public.notifications(request_id)
+  WHERE request_id IS NOT NULL;
 
-drop trigger if exists material_order_notifications_trigger on public.material_orders;
-create trigger material_order_notifications_trigger
-  after insert or update of status on public.material_orders
-  for each row execute function public.notify_material_order_events();
+-- Mantém RLS habilitado sem remover ou enfraquecer as políticas existentes.
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
--- Habilita eventos em tempo real para a central, sem duplicar a tabela na publicação.
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_publication_tables
-    where pubname = 'supabase_realtime'
-      and schemaname = 'public'
-      and tablename = 'notifications'
-  ) then
-    alter publication supabase_realtime add table public.notifications;
-  end if;
-end;
+-- Se as políticas já existem, atualiza suas expressões preservando a validação
+-- de usuário ativo. Se não existem (instalação nova), cria-as.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'notifications'
+      AND policyname = 'notifications_read_own'
+  ) THEN
+    ALTER POLICY notifications_read_own
+      ON public.notifications
+      TO authenticated
+      USING (
+        recipient_id = (SELECT auth.uid())
+        AND public.is_active_user()
+      );
+  ELSE
+    CREATE POLICY notifications_read_own
+      ON public.notifications
+      FOR SELECT
+      TO authenticated
+      USING (
+        recipient_id = (SELECT auth.uid())
+        AND public.is_active_user()
+      );
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'notifications'
+      AND policyname = 'notifications_update_own'
+  ) THEN
+    ALTER POLICY notifications_update_own
+      ON public.notifications
+      TO authenticated
+      USING (
+        recipient_id = (SELECT auth.uid())
+        AND public.is_active_user()
+      )
+      WITH CHECK (
+        recipient_id = (SELECT auth.uid())
+        AND public.is_active_user()
+      );
+  ELSE
+    CREATE POLICY notifications_update_own
+      ON public.notifications
+      FOR UPDATE
+      TO authenticated
+      USING (
+        recipient_id = (SELECT auth.uid())
+        AND public.is_active_user()
+      )
+      WITH CHECK (
+        recipient_id = (SELECT auth.uid())
+        AND public.is_active_user()
+      );
+  END IF;
+END;
+$$;
+
+-- Grants aditivos e mínimos. Não revoga nem substitui privilégios existentes.
+-- authenticated pode consultar notificações e atualizar somente is_read.
+GRANT SELECT ON public.notifications TO authenticated;
+GRANT UPDATE (is_read) ON public.notifications TO authenticated;
+
+-- Notifica o responsável sempre que uma área é atribuída ou reatribuída.
+-- A função é independente da rotina de notificações de pedidos de materiais.
+CREATE OR REPLACE FUNCTION public.notify_request_area_assignment()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_protocol bigint;
+  v_request_title text;
+  v_area_name text;
+BEGIN
+  -- Em UPDATE, só notifica quando o responsável realmente mudou.
+  IF TG_OP = 'UPDATE'
+     AND NEW.owner_id IS NOT DISTINCT FROM OLD.owner_id THEN
+    RETURN NEW;
+  END IF;
+
+  -- Só envia notificação para responsáveis ativos e atribuições válidas.
+  SELECT r.protocol, r.title, a.name
+    INTO v_protocol, v_request_title, v_area_name
+  FROM public.requests AS r
+  JOIN public.areas AS a
+    ON a.id = NEW.area_id
+  JOIN public.profiles AS p
+    ON p.id = NEW.owner_id
+   AND p.active = true
+  WHERE r.id = NEW.request_id;
+
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+
+  INSERT INTO public.notifications (
+    recipient_id,
+    title,
+    message,
+    notification_type,
+    request_id
+  )
+  VALUES (
+    NEW.owner_id,
+    'Nova solicitação atribuída a você',
+    'A solicitação #' || v_protocol || ' — ' || v_request_title ||
+      ' foi atribuída a você na área ' || v_area_name || '.',
+    'request_area_assigned',
+    NEW.request_id
+  );
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.notify_request_area_assignment()
+  FROM PUBLIC, anon, authenticated;
+
+-- Idempotente: substitui somente o trigger específico desta nova funcionalidade.
+DROP TRIGGER IF EXISTS request_area_assignment_notification_trigger
+  ON public.request_areas;
+
+CREATE TRIGGER request_area_assignment_notification_trigger
+  AFTER INSERT OR UPDATE OF owner_id
+  ON public.request_areas
+  FOR EACH ROW
+  EXECUTE FUNCTION public.notify_request_area_assignment();
+
+-- A tabela já participa do Realtime em produção. Em instalações novas,
+-- adiciona-a somente se ainda não estiver na publicação.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'notifications'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime
+      ADD TABLE public.notifications;
+  END IF;
+END;
 $$;
