@@ -28,7 +28,7 @@ type Area = { id: string; name: string };
 type Profile = { id: string; full_name: string; email: string | null; role: "admin" | "gestor" | "colaborador"; area_id: string | null; area_ids?: string[]; active: boolean; stock_manager: boolean };
 type AreaMember = { profile_id: string; full_name: string };
 type RequestComment = { id: string; request_id: string; author_id: string; body: string; created_at: string; author_name: string };
-type RequestDetailDraft = Pick<Task, "title" | "due" | "description" | "priority"> & { areaAssignments: AreaAssignment[] };
+type RequestDetailDraft = Pick<Task, "title" | "due" | "description" | "priority"> & { areaAssignments: AreaAssignment[]; original: Task };
 type Material = {
   id: string;
   sku: string | null;
@@ -651,23 +651,57 @@ export default function Home() {
   useEffect(() => { setListPagination(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,page:1}]))); },[search,requestUserFilter,requestStatusFilter,requestPeriod,requestStartDate,requestEndDate,requestOnlyOpen,scheduleOwnerFilter,scheduleAreaFilter,scheduleStatusFilter,schedulePeriod,scheduleStartDate,scheduleEndDate,stockSearch,stockReportMaterial,stockReportType,stockReportStart,stockReportEnd,reportDateMode,reportPeriod,reportStartDate,reportEndDate,reportAreaFilter,reportOwnerFilter,reportStatusFilter,auditSearch,auditActorFilter,auditModuleFilter,auditActionFilter,auditStartDate,auditEndDate,memberTaskStatus,ordersStartDate,ordersEndDate]);
 
 
-  useEffect(() => {
-    let active = true;
-    async function loadSelectedAreaMembers() {
-      if (!supabase || !selected || !isManager) { setDetailMembersByArea({}); return; }
-      const client = supabase;
-      const entries = await Promise.all(selected.areaAssignments.map(async assignment => {
-        const {data,error}=await client.rpc("get_area_members",{target_area:assignment.areaId});
-        if(error) throw error;
-        return [assignment.areaId,(data||[]) as AreaMember[]] as const;
-      }));
-      if (!active) return;
-      const map=Object.fromEntries(entries); setDetailMembersByArea(map);
-    }
-    loadSelectedAreaMembers().catch(error=>{if(active)setDataError(`Não foi possível carregar os responsáveis das áreas: ${error.message}`);});
-    return () => { active = false; };
-  }, [selected?.id, isManager]);
+  const areaClosed = selected?.status==="Concluída" || selected?.status==="Cancelada";
+  const editingAreas = !!(selected && detailEditing && detailDraft && !areaClosed &&
+    (isManager || selected.requesterId===profile?.id));
+  const shownAreas = detailDraft?.areaAssignments ?? selected?.areaAssignments ?? [];
+  const availableAreas = areas.filter(a=>!shownAreas.some(row=>row.areaId===a.id));
 
+  useEffect(()=>{
+    if(!editingAreas || !supabase) return;
+    let alive=true;
+    const client=supabase;
+    setDetailMembersByArea({});
+    Promise.all(areas.map(async area=>{
+      const {data,error}=await client.rpc("get_area_members",{target_area:area.id});
+      if(error) throw error;
+      return [area.id,(data||[]) as AreaMember[]] as const;
+    })).then(rows=>{
+      if(alive) setDetailMembersByArea(Object.fromEntries(rows));
+    }).catch(error=>{
+      if(alive) setDataError("Falha ao carregar responsáveis. Cancele e tente novamente. "+error.message);
+    });
+    return ()=>{alive=false;};
+  },[editingAreas,selected?.id,areas]);
+
+  function stageAreas(rows:AreaAssignment[]) {
+    if(!editingAreas || detailSaving || !rows.length) return;
+    setDataError("");
+    setDetailDraft(d=>d?{...d,areaAssignments:rows}:d);
+  }
+
+  function chooseArea(id:string,previous?:AreaAssignment) {
+    const area=availableAreas.find(a=>a.id===id);
+    if(!area || !detailDraft) return;
+    if(previous && !window.confirm(`Substituir ${previous.area} por ${area.name}? A alteração será aplicada ao salvar.`)) return;
+    const old=detailDraft.original.areaAssignments.find(a=>a.areaId===id);
+    const list=detailMembersByArea[id]||[];
+    const member=list.length===1?list[0]:undefined;
+    const next:AreaAssignment={
+      areaId:id,area:area.name,isPrimary:previous?.isPrimary??!shownAreas.length,
+      status:old?.status??"Recebida",completedAt:old?.completedAt??null,
+      ownerId:old?.ownerId??member?.profile_id??"",owner:old?.owner??member?.full_name??""
+    };
+    stageAreas(previous?shownAreas.map(a=>a===previous?next:a):[...shownAreas,next]);
+  }
+
+  function removeArea(row:AreaAssignment) {
+    const rest=shownAreas.filter(a=>a!==row);
+    if(!rest.length) return;
+    const note=row.isPrimary?` ${rest[0].area} será a nova área principal.`:"";
+    if(window.confirm(`Remover ${row.area} desta solicitação?${note} A remoção só será aplicada ao salvar.`))
+      stageAreas(row.isPrimary?rest.map((a,i)=>({...a,isPrimary:i===0})):rest);
+  }
 
   async function signIn(e:FormEvent) {
     e.preventDefault(); if (!supabase) return;
@@ -1441,6 +1475,7 @@ export default function Home() {
   function beginRequestEditing(task:Task) {
     setDataError("");
     setDetailDraft({
+      original:task,
       title:task.title,
       due:task.due,
       description:task.description,
@@ -1485,60 +1520,35 @@ export default function Home() {
       requestChanges.priority = priorityToDb[detailDraft.priority];
     }
 
-    const assignmentChanges = detailDraft.areaAssignments.filter(draftAssignment => {
-      const original = task.areaAssignments.find(item=>item.areaId===draftAssignment.areaId);
-      return original && (original.ownerId !== draftAssignment.ownerId || original.status !== draftAssignment.status);
-    });
-
-    for (const draftAssignment of assignmentChanges) {
-      const original = task.areaAssignments.find(item=>item.areaId===draftAssignment.areaId);
-      if (!original) continue;
-
-      if (original.ownerId !== draftAssignment.ownerId && !isManager) {
-        setDataError("Somente gestores e administradores podem reatribuir responsáveis.");
-        return;
-      }
-
-      if (original.status !== draftAssignment.status &&
-          !isManager &&
-          (original.ownerId !== profile.id || task.requesterId === profile.id)) {
-        setDataError("Somente o responsável da área pode atualizar seu status. O solicitante não pode alterar o status da própria solicitação.");
-        return;
-      }
+    const before=detailDraft.original;
+    if(before.id!==task.id || before.title!==task.title || before.description!==task.description ||
+       before.due!==task.due || before.priority!==task.priority || before.status!==task.status) {
+      setDataError("A solicitação mudou. Cancele a edição e abra novamente."); return;
     }
-
+    const rows=detailDraft.areaAssignments;
+    if(editingAreas && (!rows.length || rows.filter(a=>a.isPrimary).length!==1 ||
+       new Set(rows.map(a=>a.areaId)).size!==rows.length ||
+       rows.some(a=>!detailMembersByArea[a.areaId]?.some(m=>m.profile_id===a.ownerId)))) {
+      setDataError("Escolha áreas distintas, uma área principal e um responsável ativo em cada área."); return;
+    }
+    const pack=(items:AreaAssignment[])=>items.map(a=>({
+      area_id:a.areaId,owner_id:a.ownerId,status:statusToDb[a.status],is_primary:a.isPrimary
+    }));
+    const originalRows=pack(before.areaAssignments);
+    const proposedRows=pack(rows);
     setDetailSaving(true);
     setDataError("");
-
     try {
-      if (Object.keys(requestChanges).length) {
-        const {error} = await supabase.from("requests").update(requestChanges).eq("id",task.id);
-        if (error) throw error;
+      if(JSON.stringify(originalRows)!==JSON.stringify(proposedRows)) {
+        if(areaClosed) throw new Error("Solicitação encerrada. As áreas estão bloqueadas.");
+        const {error}=await supabase.rpc("save_request_area_edit",{
+          p_id:task.id,p_before:originalRows,p_after:proposedRows,p_fields:requestChanges
+        });
+        if(error) throw error;
+      } else if(Object.keys(requestChanges).length) {
+        const {error}=await supabase.from("requests").update(requestChanges).eq("id",task.id);
+        if(error) throw error;
       }
-
-      for (const draftAssignment of assignmentChanges) {
-        const original = task.areaAssignments.find(item=>item.areaId===draftAssignment.areaId);
-        if (!original) continue;
-
-        if (original.ownerId !== draftAssignment.ownerId) {
-          const {error} = await supabase.rpc("assign_request_area",{
-            p_request_id:task.id,
-            p_area_id:draftAssignment.areaId,
-            p_owner_id:draftAssignment.ownerId,
-            p_is_primary:original.isPrimary
-          });
-          if (error) throw error;
-        }
-
-        if (original.status !== draftAssignment.status) {
-          const {error} = await supabase.from("request_areas")
-            .update({status:statusToDb[draftAssignment.status]})
-            .eq("request_id",task.id)
-            .eq("area_id",draftAssignment.areaId);
-          if (error) throw error;
-        }
-      }
-
       if (session?.user) await loadData(session.user);
       setDetailDraft(null);
       setDetailEditing(false);
@@ -1979,7 +1989,7 @@ export default function Home() {
         <div style={{maxHeight:"48vh",overflowY:"auto",width:"100%"}}><TaskTable tasks={pageItems("memberTasks",visibleMemberTasks)} onSelect={task=>{setSelectedMember(null);setSelected(task)}} unreadCounts={unreadCounts}/><Pagination {...paginationProps("memberTasks",visibleMemberTasks.length)}/></div>
       </div>
     </div></div>}
-    {selected&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div className="modal requestDetailModal">
+    {selected&&<div className="overlay" onMouseDown={e=>{if(!detailSaving&&e.target===e.currentTarget)setSelected(null)}}><div className="modal requestDetailModal" aria-busy={detailSaving}>
       <header className="requestDetailHeader">
         <div className="requestDetailTitle">
           <span className="requestProtocol">PROTOCOLO #{selected.protocol}</span>
@@ -1997,14 +2007,14 @@ export default function Home() {
             <button type="button" className="secondary" onClick={cancelRequestEditing} disabled={detailSaving}>Cancelar edição</button>
             <button type="button" className="primary" onClick={()=>void saveRequestDetails(selected)} disabled={detailSaving}>{detailSaving?"Salvando...":"Salvar alterações"}</button>
           </>}
-          <button className="iconButton" onClick={()=>setSelected(null)} aria-label="Fechar solicitação"><X size={18}/></button>
+          <button className="iconButton" onClick={()=>setSelected(null)} disabled={detailSaving} aria-label="Fechar solicitação"><X size={18}/></button>
         </div>
       </header>
 
       <section className="requestSummaryGrid">
         <div className="requestSummaryItem">
           <span className="requestSummaryIcon violet"><Layers size={19}/></span>
-          <div><small>Áreas responsáveis</small><strong>{selected.areaAssignments.map(a=>a.area).join(" · ")||selected.area}</strong></div>
+          <div><small>Áreas responsáveis</small><strong>{shownAreas.map(a=>a.area).join(" · ")||selected.area}</strong></div>
         </div>
         <div className="requestSummaryItem">
           <span className="requestSummaryIcon violet"><CalendarDays size={19}/></span>
@@ -2040,14 +2050,58 @@ export default function Home() {
           <div className="requestDescriptionContent">{renderDescriptionWithLinks(selected.description?.trim()||"Nenhuma descrição adicional foi informada.")}</div>}
       </section>
 
+      {detailEditing&&dataError&&<div className="errorBox" role="alert">{dataError}</div>}
       <section className="requestAreaSection">
         <div className="requestSectionHeading">
           <span className="requestSectionIcon"><Users size={20}/></span>
           <div><h3>Acompanhamento por área</h3><p>Responsáveis e andamento de cada área envolvida</p></div>
-          <span className="requestAreaCount">{selected.areaAssignments.length} {selected.areaAssignments.length===1?"área":"áreas"}</span>
+          <span className="requestAreaCount">{shownAreas.length} {shownAreas.length===1?"área":"áreas"}</span>
         </div>
+        {detailEditing && areaClosed && <p className="areaEditNote">Solicitação encerrada. As áreas estão bloqueadas.</p>}
+        {editingAreas && <div className="areaEditTools">
+          <label>Adicionar área
+            <select value="" disabled={detailSaving||!availableAreas.length} onChange={e=>chooseArea(e.target.value)}>
+              <option value="">{availableAreas.length?"+ Selecione uma área":"Todas as áreas foram adicionadas"}</option>
+              {availableAreas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <small>As alterações serão aplicadas ao salvar. Novas áreas iniciam como Recebida.</small>
+        </div>}
         <div className="requestAreaList">
-          {selected.areaAssignments.map(assignment=>{
+          {editingAreas ? shownAreas.map((row,i)=>{
+            const list=detailMembersByArea[row.areaId];
+            const valid=list?.some(m=>m.profile_id===row.ownerId);
+            const existing=detailDraft?.original.areaAssignments.some(a=>a.areaId===row.areaId);
+            const update=(changes:Partial<AreaAssignment>)=>stageAreas(shownAreas.map(a=>a===row?{...a,...changes}:a));
+            return <article className="requestAreaCard areaEditCard" key={row.areaId}>
+              <div className="areaEditBar">
+                <label><input type="radio" name="primaryAssignment" checked={row.isPrimary} disabled={detailSaving}
+                  aria-label={`Definir ${row.area} como principal`} onChange={()=>stageAreas(shownAreas.map(a=>({...a,isPrimary:a===row})))}/>
+                  {row.isPrimary?"Área principal":"Definir como principal"}</label>
+                <button type="button" disabled={detailSaving||shownAreas.length===1} aria-label={`Remover ${row.area}`}
+                  onClick={()=>removeArea(row)}>Remover</button>
+              </div>
+              <label>Área {i+1}
+                <select value={row.areaId} disabled={detailSaving} onChange={e=>chooseArea(e.target.value,row)}>
+                  <option value={row.areaId}>{row.area}</option>
+                  {availableAreas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+              <label>Responsável
+                <select value={valid?row.ownerId:""} disabled={detailSaving||!list?.length} onChange={e=>{
+                  const m=list?.find(person=>person.profile_id===e.target.value);
+                  if(m) update({ownerId:m.profile_id,owner:m.full_name});
+                }}>
+                  <option disabled value="">{!areas.some(a=>a.id===row.areaId)?"Área inativa. Substitua ou remova":!list?"Carregando…":list.length?"Selecione o responsável":"Sem integrantes ativos"}</option>
+                  {list?.map(m=><option key={m.profile_id} value={m.profile_id}>{m.full_name}</option>)}
+                </select>
+              </label>
+              {isManager && existing ? <label>Status
+                <select disabled={detailSaving} value={row.status} onChange={e=>update({status:e.target.value as Status})}>
+                  {Object.keys(statusToDb).map(s=><option key={s}>{s}</option>)}
+                </select></label>:<div><StatusBadge status={row.status}/></div>}
+            </article>;
+          }) : selected.areaAssignments.map(assignment=>{
             const draftAssignment=detailDraft?.areaAssignments.find(item=>item.areaId===assignment.areaId)||assignment;
             const canEditAreaStatus=isManager||(assignment.ownerId===profile?.id&&selected.requesterId!==profile?.id);
             return <article className="requestAreaCard" key={assignment.areaId}>
@@ -2057,7 +2111,7 @@ export default function Home() {
                   <strong>{assignment.area}</strong>
                   {assignment.isPrimary&&<span className="requestPrimaryTag">Área principal</span>}
                 </div>
-                {detailEditing&&canEditAreaStatus ?
+                {detailEditing&&!areaClosed&&canEditAreaStatus ?
                   <select className="scheduleSelect requestAreaStatusSelect" aria-label={`Status da área ${assignment.area}`} value={draftAssignment.status} onChange={e=>setDetailDraft(current=>current?{...current,areaAssignments:current.areaAssignments.map(item=>item.areaId===assignment.areaId?{...item,status:e.target.value as Status}:item)}:current)}>
                     {(["Recebida","Em análise","Aguardando aprovação","Em execução","Concluída","Cancelada"] as Status[]).map(s=><option key={s}>{s}</option>)}
                   </select> :
@@ -2068,14 +2122,7 @@ export default function Home() {
                   <span className="requestAreaResponsibleIcon"><Users size={15}/></span>
                   <div className="requestAreaResponsibleInfo">
                     <span>Responsável</span>
-                    {detailEditing&&isManager ?
-                      <select className="scheduleSelect" aria-label={`Responsável da área ${assignment.area}`} value={draftAssignment.ownerId||""} onChange={e=>{
-                        const selectedMember=(detailMembersByArea[assignment.areaId]||[]).find(member=>member.profile_id===e.target.value);
-                        setDetailDraft(current=>current?{...current,areaAssignments:current.areaAssignments.map(item=>item.areaId===assignment.areaId?{...item,ownerId:e.target.value,owner:selectedMember?.full_name||"Não atribuído"}:item)}:current);
-                      }}>
-                        {(detailMembersByArea[assignment.areaId]||[]).map(member=><option key={member.profile_id} value={member.profile_id}>{member.full_name}</option>)}
-                      </select> :
-                      <strong>{draftAssignment.owner||"Não atribuído"}</strong>}
+                    <strong>{draftAssignment.owner||"Não atribuído"}</strong>
                   </div>
                 </div>
               </div>
@@ -2143,7 +2190,7 @@ export default function Home() {
         </div>
       </section>
 
-      {dataError&&<div className="errorBox requestDetailError">{dataError}</div>}
+      {!detailEditing&&dataError&&<div className="errorBox requestDetailError">{dataError}</div>}
     </div></div>}
       </>}>
     <div className="content">
