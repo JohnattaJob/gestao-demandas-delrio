@@ -3470,3 +3470,29 @@ td:first-child b {
     width: 100% !important;
   }
 }
+
+/* Edição de áreas dentro dos detalhes */
+.requestDetailModal .areaEditTools {
+  display:flex; flex-wrap:wrap; gap:10px 18px; align-items:end; margin:0 0 14px;
+}
+.requestDetailModal .areaEditTools label {flex:1 1 225px; min-width:0}
+.requestDetailModal .areaEditTools small, .requestDetailModal .areaEditNote {
+  flex:1 1 230px; color:#655976; line-height:1.5; font-size:12px;
+}
+.requestDetailModal .areaEditCard {align-content:start; grid-template-columns:minmax(0,1fr)}
+.requestDetailModal :is(.areaEditCard,.areaEditTools) > label {
+  display:grid; gap:6px; font-size:12px; font-weight:600; color:#4c405c;
+}
+.requestDetailModal :is(.areaEditCard,.areaEditTools) select {
+  width:100%; min-width:0; height:38px; box-sizing:border-box; border-radius:8px;
+  border:1px solid #dcd3e7; background:white; padding:0 9px; font:inherit; color:#312b3d;
+}
+.requestDetailModal .areaEditBar {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;
+  padding-bottom:8px; border-bottom:1px solid #eee8f5;
+}
+.requestDetailModal .areaEditBar label {display:flex; gap:6px; align-items:center; color:#6923a4; font-size:12px; font-weight:650}
+.requestDetailModal .areaEditBar input {width:16px; height:16px; margin:0; accent-color:#7926bd}
+.requestDetailModal .areaEditBar button {border:0; background:transparent; padding:6px; color:#ab2531; font-size:12px; cursor:pointer}
+.requestDetailModal .areaEditBar button:disabled {opacity:.45; cursor:not-allowed}
+.requestDetailModal[aria-busy="true"] {pointer-events:none}
