@@ -1495,7 +1495,7 @@ export default function Home() {
   async function saveRequestDetails(task:Task) {
     if (!supabase || !profile || !detailDraft || detailSaving) return;
 
-    const canEditBase = isManager || task.requesterId === profile.id;
+    const canEditBase = isManager;
     const requestChanges:Record<string,unknown> = {};
 
     if (canEditBase) {
@@ -1993,7 +1993,7 @@ export default function Home() {
       <header className="requestDetailHeader">
         <div className="requestDetailTitle">
           <span className="requestProtocol">PROTOCOLO #{selected.protocol}</span>
-          {detailEditing && (isManager || selected.requesterId===profile?.id) ?
+          {detailEditing && isManager ?
             <label className="requestControlLabel">Título da solicitação
               <input value={detailDraft?.title??selected.title} onChange={e=>setDetailDraft(current=>current?{...current,title:e.target.value}:current)} />
             </label> :
@@ -2019,7 +2019,7 @@ export default function Home() {
         <div className="requestSummaryItem">
           <span className="requestSummaryIcon violet"><CalendarDays size={19}/></span>
           <div><small>Prazo</small>
-            {detailEditing && (isManager || selected.requesterId===profile?.id) ?
+            {detailEditing && isManager ?
               <input type="date" value={detailDraft?.due??selected.due} onChange={e=>setDetailDraft(current=>current?{...current,due:e.target.value}:current)} /> :
               <strong>{new Date(selected.due+"T12:00:00").toLocaleDateString("pt-BR")}</strong>}
           </div>
@@ -2045,7 +2045,7 @@ export default function Home() {
           <span className="requestSectionIcon"><ClipboardList size={20}/></span>
           <div><h3>Descrição da solicitação</h3><p>Detalhamento do que precisa ser realizado</p></div>
         </div>
-        {detailEditing && (isManager || selected.requesterId===profile?.id) ?
+        {detailEditing && isManager ?
           <textarea rows={4} value={detailDraft?.description??selected.description} onChange={e=>setDetailDraft(current=>current?{...current,description:e.target.value}:current)} /> :
           <div className="requestDescriptionContent">{renderDescriptionWithLinks(selected.description?.trim()||"Nenhuma descrição adicional foi informada.")}</div>}
       </section>
