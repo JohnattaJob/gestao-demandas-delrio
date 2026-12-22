@@ -1,6 +1,21 @@
-﻿import { MessageCircle } from "lucide-react";
+﻿"use client";
+
+import { useEffect, useState } from "react";
+import { AlertTriangle, MessageCircle } from "lucide-react";
 import type { Task } from "@/types";
 import StatusBadge from "@/components/ui/StatusBadge";
+
+const dateInBrazil = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function isOverdue({ due, status }: Pick<Task, "due" | "status">, today: string) {
+  return status !== "Concluída" && status !== "Cancelada" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today;
+}
 
 type TaskTableProps = {
   tasks: Task[];
@@ -13,6 +28,19 @@ export default function TaskTable({
   onSelect,
   unreadCounts = {},
 }: TaskTableProps) {
+  const [today, setToday] = useState("");
+
+  useEffect(() => {
+    const refresh = () => setToday(dateInBrazil.format(new Date()));
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
   if (!tasks.length) {
     return (
       <div className="emptyTable">
@@ -78,7 +106,29 @@ export default function TaskTable({
               </td>
 
               <td>
-                {new Date(`${task.due}T12:00:00`).toLocaleDateString("pt-BR")}
+                {task.due ? task.due.split("-").reverse().join("/") : "—"}
+                {isOverdue(task, today) && (
+                  <span
+                    style={{
+                      display: "flex",
+                      width: "fit-content",
+                      alignItems: "center",
+                      gap: 4,
+                      marginTop: 4,
+                      padding: "3px 7px",
+                      borderRadius: 12,
+                      background: "#fff0ee",
+                      color: "#b42318",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      lineHeight: 1.3,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <AlertTriangle size={12} aria-hidden="true" />
+                    Em atraso
+                  </span>
+                )}
               </td>
 
               <td>
