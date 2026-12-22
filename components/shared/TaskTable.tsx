@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, MessageCircle } from "lucide-react";
+import { Clock, MessageCircle } from "lucide-react";
 import type { Task } from "@/types";
 import StatusBadge from "@/components/ui/StatusBadge";
 
@@ -22,6 +22,10 @@ type TaskTableProps = {
   onSelect: (task: Task) => void;
   unreadCounts?: Record<string, number>;
 };
+
+function formatDue(due: string) {
+  return due ? due.split("-").reverse().join("/") : "—";
+}
 
 export default function TaskTable({
   tasks,
@@ -106,29 +110,24 @@ export default function TaskTable({
               </td>
 
               <td>
-                {task.due ? task.due.split("-").reverse().join("/") : "—"}
-                {isOverdue(task, today) && (
-                  <span
+                {isOverdue(task, today) ? (
+                  <time
+                    dateTime={task.due}
+                    title="Prazo em atraso"
+                    aria-label={`Em atraso. Prazo de entrega: ${formatDue(task.due)}`}
                     style={{
-                      display: "flex",
-                      width: "fit-content",
+                      display: "inline-flex",
                       alignItems: "center",
-                      gap: 4,
-                      marginTop: 4,
-                      padding: "3px 7px",
-                      borderRadius: 12,
-                      background: "#fff0ee",
+                      gap: 5,
                       color: "#b42318",
-                      fontSize: 11,
-                      fontWeight: 700,
-                      lineHeight: 1.3,
+                      fontWeight: 600,
                       whiteSpace: "nowrap",
                     }}
                   >
-                    <AlertTriangle size={12} aria-hidden="true" />
-                    Em atraso
-                  </span>
-                )}
+                    {formatDue(task.due)}
+                    <Clock size={14} strokeWidth={2} aria-hidden="true" />
+                  </time>
+                ) : formatDue(task.due)}
               </td>
 
               <td>
