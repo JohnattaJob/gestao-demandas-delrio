@@ -29,7 +29,7 @@ type SidebarProps = {
 
 const navigation: { name: string; icon: LucideIcon; adminOnly?: boolean }[] = [
   { name: "Dashboard", icon: LayoutDashboard },
-  { name: "Solicitações", icon: ClipboardList },
+  { name: "Demandas", icon: ClipboardList },
   { name: "Pedidos de Materiais", icon: ClipboardCheck },
   { name: "Cronograma", icon: CalendarDays },
   { name: "Colaboradores", icon: Users },
@@ -108,7 +108,7 @@ export default function Sidebar({
           >
             <Icon size={18} />
             {name}
-            {name === "Solicitações" && (
+            {name === "Demandas" && (
               <span className="navCount">{taskCount}</span>
             )}
           </button>
