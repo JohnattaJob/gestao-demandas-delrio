@@ -48,7 +48,7 @@ export default function TaskTable({
   if (!tasks.length) {
     return (
       <div className="emptyTable">
-        Nenhuma solicitação cadastrada no Supabase.
+        Nenhuma demanda encontrada.
       </div>
     );
   }
@@ -58,7 +58,7 @@ export default function TaskTable({
       <table>
         <thead>
           <tr>
-            <th>Solicitação</th>
+            <th>Demanda</th>
             <th>Áreas</th>
             <th>Responsáveis</th>
             <th>Prioridade</th>

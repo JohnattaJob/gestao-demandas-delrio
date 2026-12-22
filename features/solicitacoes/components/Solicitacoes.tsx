@@ -117,14 +117,14 @@ export default function Solicitacoes({
       <div className="pageHeading">
         <div>
           <p className="eyebrow">GESTÃO OPERACIONAL</p>
-          <h1>Solicitações</h1>
+          <h1>Demandas</h1>
           <p className="sub">
             Cadastre, distribua e acompanhe as demandas.
           </p>
         </div>
 
         <button className="primary" onClick={onNewRequest}>
-          <Plus size={17} /> Nova solicitação
+          <Plus size={17} /> Nova demanda
         </button>
       </div>
 
@@ -459,7 +459,7 @@ export default function Solicitacoes({
             </span>
 
             <div>
-              <h3>Filtros das solicitações</h3>
+              <h3>Filtros das demandas</h3>
               <p>
                 Defina o período de abertura e refine os resultados.
               </p>
@@ -554,7 +554,7 @@ export default function Solicitacoes({
 <div className="requestSecondaryFilters">
           <div className="requestFilterField">
             <label htmlFor="request-search">
-              Buscar solicitações
+              Buscar demandas
             </label>
 
             <div className="requestFilterSearch">
@@ -638,7 +638,7 @@ export default function Solicitacoes({
                 onRequestOnlyOpenChange(event.target.checked)
               }
             />
-            Somente solicitações em aberto
+            Somente demandas em aberto
           </label>
         </div>
 
@@ -651,7 +651,7 @@ export default function Solicitacoes({
 
             <span className="requestResultCount">
               <strong>{filtered.length}</strong>
-              solicitações no resultado
+              {filtered.length === 1 ? "demanda" : "demandas"} no resultado
             </span>
           </div>
         </div>

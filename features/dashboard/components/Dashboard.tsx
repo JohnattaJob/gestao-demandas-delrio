@@ -56,7 +56,7 @@ type DashboardProps = {
   dashboardOwnersPagination: DashboardPagination;
   unreadCounts: Record<string, number>;
   onNewRequest: () => void;
-  onNavigate: (section: "Solicitações" | "Cronograma") => void;
+  onNavigate: (section: "Demandas" | "Cronograma") => void;
   onSelectTask: (task: Task) => void;
 };
 
@@ -92,7 +92,7 @@ export default function Dashboard({
           <p className="sub">Acompanhe as demandas e a operação do Marketing DelRio.</p>
         </div>
         <button className="primary" onClick={onNewRequest}>
-          <Plus size={17} /> Nova solicitação
+          <Plus size={17} /> Nova demanda
         </button>
       </div>
 
@@ -129,7 +129,7 @@ export default function Dashboard({
             <span className="dashFilterIcon"><CalendarDays size={19} /></span>
             <div>
               <h3>Filtros do Dashboard</h3>
-              <p>Personalize a análise das solicitações por data e período.</p>
+              <p>Personalize a análise das demandas por data e período.</p>
             </div>
           </div>
           <button
@@ -217,8 +217,8 @@ export default function Dashboard({
 
         {dashboardDateMode === "completed" && (
           <p className="dashFilterNote">
-            A análise por conclusão utiliza a data registrada quando a solicitação foi concluída.
-            Solicitações concluídas antes da ativação desse registro podem não aparecer nesse filtro.
+            A análise por conclusão utiliza a data registrada quando a demanda foi concluída.
+            Demandas concluídas antes da ativação desse registro podem não aparecer nesse filtro.
           </p>
         )}
 
@@ -227,13 +227,13 @@ export default function Dashboard({
             <CalendarDays size={14} /> Critério: <strong>{dashboardDateLabel}</strong>
           </span>
           <span className="dashFilterSummary">
-            {dashboardTasks.length} solicitação(ões) no resultado
+            {dashboardTasks.length} {dashboardTasks.length === 1 ? "demanda" : "demandas"} no resultado
           </span>
         </div>
       </section>
 
       <div className="stats">
-        <Stat icon={<ClipboardList />} label="Total de solicitações" value={dashboardTasks.length} tone="blue" />
+        <Stat icon={<ClipboardList />} label="Total de demandas" value={dashboardTasks.length} tone="blue" />
         <Stat icon={<Activity />} label="Em andamento" value={dashboardInProgress} tone="violet" />
         <Stat icon={<CheckCircle2 />} label="Concluídas" value={dashboardDone} tone="green" />
         <Stat icon={<AlertTriangle />} label="Atrasadas" value={dashboardLate} tone="red" />
@@ -243,10 +243,10 @@ export default function Dashboard({
         <div className="panel">
           <div className="panelHead">
             <div>
-              <h3>Solicitações recentes</h3>
+              <h3>Demandas recentes</h3>
               <p>Demandas dentro do período selecionado</p>
             </div>
-            <button className="textButton" onClick={() => onNavigate("Solicitações")}>
+            <button className="textButton" onClick={() => onNavigate("Demandas")}>
               Ver todas <ArrowUpRight size={15} />
             </button>
           </div>
@@ -261,7 +261,7 @@ export default function Dashboard({
           <div className="panelHead">
             <div>
               <h3>Distribuição por área</h3>
-              <p>Volume de solicita&#xE7;&#xF5;es abertas no per&#xED;odo</p>
+              <p>Volume de demandas abertas no per&#xED;odo</p>
             </div>
           </div>
           <div className="areaBars">
@@ -294,7 +294,7 @@ export default function Dashboard({
       <div className="panel" style={{ marginBottom: 18 }}>
         <div className="panelHead">
           <div>
-            <h3>Solicitações por colaborador</h3>
+            <h3>Demandas por colaborador</h3>
             <p>Distribuição das demandas por responsável pela execução</p>
           </div>
           <span className="muted">{requestsByOwner.length} colaborador(es)</span>
@@ -302,7 +302,7 @@ export default function Dashboard({
 
         {!requestsByOwner.length ? (
           <div className="emptyTable">
-            Ainda n&#xE3;o h&#xE1; solicita&#xE7;&#xF5;es atribu&#xED;das a colaboradores.
+            Ainda n&#xE3;o h&#xE1; demandas atribu&#xED;das a colaboradores.
           </div>
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
@@ -421,7 +421,7 @@ export default function Dashboard({
                       </strong>
 
                       <span style={{ color: "#92909b", fontSize: 9 }}>
-                        Solicita&#xE7;&#xF5;es
+                        Demandas
                       </span>
                     </div>
                   </div>

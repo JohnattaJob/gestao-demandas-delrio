@@ -409,7 +409,7 @@ export default function Home() {
     if (notification.request_id) {
       let request = tasks.find(item => item.id === notification.request_id);
 
-      // O estado local pode estar desatualizado ou ainda não conter a solicitação.
+      // O estado local pode estar desatualizado ou ainda não conter a demanda.
       // A consulta individual respeita as políticas RLS do usuário autenticado.
       if (!request && supabase) {
         const {data,error} = await supabase
@@ -420,7 +420,7 @@ export default function Home() {
           .maybeSingle();
 
         if (error) {
-          setDataError("Não foi possível abrir a solicitação desta notificação: " + error.message);
+          setDataError("Não foi possível abrir a demanda desta notificação: " + error.message);
           return;
         }
 
@@ -459,11 +459,11 @@ export default function Home() {
       }
 
       if (request) {
-        setActive("Solicitações");
+        setActive("Demandas");
         setSelected(request);
         setSelectedMaterialOrder(null);
       } else {
-        setDataError("A solicitação desta notificação não está disponível para sua conta ou foi excluída.");
+        setDataError("A demanda desta notificação não está disponível para sua conta ou foi excluída.");
       }
       return;
     }
@@ -512,7 +512,7 @@ export default function Home() {
         if (!message?.request_id || message.author_id === currentUserId) return;
         const task = tasks.find(item => item.id === message.request_id);
         if (!task) return;
-        setCommentNotice("Nova mensagem na solicitação #" + task.protocol + ": " + task.title);
+        setCommentNotice("Nova mensagem na demanda #" + task.protocol + ": " + task.title);
         if (selected?.id === message.request_id) {
           void loadRequestComments(message.request_id,true);
         } else {
@@ -699,7 +699,7 @@ export default function Home() {
     const rest=shownAreas.filter(a=>a!==row);
     if(!rest.length) return;
     const note=row.isPrimary?` ${rest[0].area} será a nova área principal.`:"";
-    if(window.confirm(`Remover ${row.area} desta solicitação?${note} A remoção só será aplicada ao salvar.`))
+    if(window.confirm(`Remover ${row.area} desta demanda?${note} A remoção só será aplicada ao salvar.`))
       stageAreas(row.isPrimary?rest.map((a,i)=>({...a,isPrimary:i===0})):rest);
   }
 
@@ -890,7 +890,7 @@ export default function Home() {
       [],
       ["INDICADORES"],
       ["Indicador","Quantidade / percentual"],
-      ["Total de solicitações",String(reportTasks.length)],
+      ["Total de demandas",String(reportTasks.length)],
       ["Recebidas",String(reportReceived)],
       ["Em análise",String(reportAnalysis)],
       ["Aguardando aprovação",String(reportAwaitingApproval)],
@@ -902,15 +902,15 @@ export default function Home() {
       ["Taxa de atraso",reportOverdueRate+"%"],
       [],
       ["DISTRIBUIÇÃO POR ÁREA"],
-      ["Área","Solicitações"],
+      ["Área","Demandas"],
       ...reportByArea.map(item=>[item.name,String(item.total)]),
       [],
       ["DESEMPENHO DA EQUIPE"],
       ["Responsável","Total","Concluídas","Em andamento","Atrasadas"],
       ...reportByOwner.map(person=>[person.name,String(person.total),String(person.done),String(person.inProgress),String(person.late)]),
       [],
-      ["DETALHAMENTO DAS SOLICITAÇÕES"],
-      ["Protocolo","Solicitação","Área responsável","Responsável da área","Status da área","Solicitante","Prioridade","Status geral","Data de abertura","Prazo","Data de conclusão"],
+      ["DETALHAMENTO DAS DEMANDAS"],
+      ["Protocolo","Demanda","Área responsável","Responsável da área","Status da área","Solicitante","Prioridade","Status geral","Data de abertura","Prazo","Data de conclusão"],
       ...[...reportTasks].sort((a,b)=>b.created.localeCompare(a.created)).flatMap(task=>task.areaAssignments.map(assignment=>[
         String(task.protocol),task.title,assignment.area,assignment.owner,assignment.status,task.requester,task.priority,task.status,
         formatDate(task.created),formatDate(task.due),formatDate(task.completedAt?.slice(0,10)||"")
@@ -1383,7 +1383,7 @@ export default function Home() {
       [],["CONSUMO POR MATERIAL"],["Material","Código","Quantidade consumida","Unidade"],
       ...stockConsumptionByMaterial.map(item=>[item.material?.name||"Material não encontrado",item.material?.sku||"",String(item.quantity),item.material?.unit||""]),
       [],["DETALHAMENTO"],["Data","Material","Código","Quantidade","Unidade","Origem","Observações"],
-      ...filteredConsumptionMovements.map(movement=>{const material=stockMaterials.find(item=>item.id===movement.material_id);const request=tasks.find(item=>item.id===movement.request_id);return [formatDate(movement.created_at),material?.name||"Material não encontrado",material?.sku||"",String(Math.abs(Number(movement.quantity)||0)),material?.unit||"",request?"Solicitação #"+request.protocol:movement.material_order_id?"Pedido de materiais":"Movimentação manual",movement.notes||""];})
+      ...filteredConsumptionMovements.map(movement=>{const material=stockMaterials.find(item=>item.id===movement.material_id);const request=tasks.find(item=>item.id===movement.request_id);return [formatDate(movement.created_at),material?.name||"Material não encontrado",material?.sku||"",String(Math.abs(Number(movement.quantity)||0)),material?.unit||"",request?"Demanda #"+request.protocol:movement.material_order_id?"Pedido de materiais":"Movimentação manual",movement.notes||""];})
     ];
     const csv="\uFEFF"+rows.map(row=>row.map(csvCell).join(";")).join("\r\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="analise-consumo-estoque.csv";document.body.appendChild(link);link.click();document.body.removeChild(link);URL.revokeObjectURL(url);
@@ -1400,7 +1400,7 @@ export default function Home() {
         material?.sku || "",
         labels[movement.movement_type] || movement.movement_type,
         Number(movement.quantity).toLocaleString("pt-BR",{maximumFractionDigits:2}) + " " + (material?.unit || ""),
-        request ? "Solicitação #" + request.protocol : movement.material_order_id ? "Pedido de materiais" : "Movimentação manual",
+        request ? "Demanda #" + request.protocol : movement.material_order_id ? "Pedido de materiais" : "Movimentação manual",
         movement.notes || ""
       ];
     });
@@ -1456,14 +1456,14 @@ export default function Home() {
     if (!supabase || !profile) return;
     const canDelete = isManager || task.requesterId === profile.id;
     if (!canDelete) {
-      setDataError("Você só pode excluir solicitações abertas por você. Gestores e administradores podem excluir qualquer solicitação.");
+      setDataError("Você só pode excluir demandas abertas por você. Gestores e administradores podem excluir qualquer demanda.");
       return;
     }
     setDeletingTask(true);
     setDataError("");
     const { error } = await supabase.rpc("soft_delete_request", { target_request: task.id });
     if (error) {
-      setDataError(`Não foi possível excluir a solicitação: ${error.message}`);
+      setDataError(`Não foi possível excluir a demanda: ${error.message}`);
     } else {
       setDeleteConfirm(false);
       setSelected(null);
@@ -1500,11 +1500,11 @@ export default function Home() {
 
     if (canEditBase) {
       if (!detailDraft.title.trim()) {
-        setDataError("Informe um título para a solicitação.");
+        setDataError("Informe um título para a demanda.");
         return;
       }
       if (!detailDraft.due) {
-        setDataError("Informe o prazo da solicitação.");
+        setDataError("Informe o prazo da demanda.");
         return;
       }
       if (detailDraft.title.trim() !== task.title) requestChanges.title = detailDraft.title.trim();
@@ -1523,7 +1523,7 @@ export default function Home() {
     const before=detailDraft.original;
     if(before.id!==task.id || before.title!==task.title || before.description!==task.description ||
        before.due!==task.due || before.priority!==task.priority || before.status!==task.status) {
-      setDataError("A solicitação mudou. Cancele a edição e abra novamente."); return;
+      setDataError("A demanda mudou. Cancele a edição e abra novamente."); return;
     }
     const rows=detailDraft.areaAssignments;
     if(editingAreas && (!rows.length || rows.filter(a=>a.isPrimary).length!==1 ||
@@ -1540,7 +1540,7 @@ export default function Home() {
     setDataError("");
     try {
       if(JSON.stringify(originalRows)!==JSON.stringify(proposedRows)) {
-        if(areaClosed) throw new Error("Solicitação encerrada. As áreas estão bloqueadas.");
+        if(areaClosed) throw new Error("Demanda encerrada. As áreas estão bloqueadas.");
         const {error}=await supabase.rpc("save_request_area_edit",{
           p_id:task.id,p_before:originalRows,p_after:proposedRows,p_fields:requestChanges
         });
@@ -1947,7 +1947,7 @@ export default function Home() {
       <div className="modalActions"><button className="secondary" onClick={()=>{setShowStockMovement(false);setMovementError("");}}>Cancelar</button><button className="primary" onClick={createStockMovement} disabled={stockSaving||!movementForm.material_id||movementForm.quantity===""}>{stockSaving?"Registrando...":"Registrar movimentação"}</button></div>
     </div></div>}
     {showNew&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNew(false)}}><div className="modal newRequestModal">
-<div className="modalHead"><div><h2>Nova solicitação</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da solicitação<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full newRequestAreas" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
+<div className="modalHead"><div><h2>Nova demanda</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da demanda<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full newRequestAreas" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:12,flexWrap:"wrap"}}>
     <div><b style={{display:"flex",alignItems:"center",gap:8,color:"#54218a"}}><span style={{width:8,height:8,borderRadius:99,background:"#7a1bd8",boxShadow:"0 0 0 4px #f0e4ff"}}/>Áreas responsáveis</b><small style={{display:"block",marginTop:6,color:"#746582"}}>Adicione as áreas e defina um responsável para cada uma.</small></div>
     <button type="button" className="secondary" onClick={()=>{const nextArea=areas.find(area=>!formAreaIds.includes(area.id));if(nextArea)void toggleFormArea(nextArea.id,true);}} disabled={formAreaIds.length>=areas.length} style={{whiteSpace:"nowrap",background:"#f3e9ff",border:"1px solid #dfc8f5",color:"#7020c5"}}><Plus size={15}/> Adicionar área</button>
@@ -1974,7 +1974,7 @@ export default function Home() {
     })}
     {!formAreaIds.length&&<div style={{padding:18,border:"1px dashed #d5d9e3",borderRadius:12,color:"#667085",fontSize:13}}>Nenhuma área adicionada. Clique em “Adicionar área” para começar.</div>}
   </div>
-</div><label>Prioridade<select value={form.priority} onChange={e=>setForm({...form,priority:e.target.value as Priority})}>{(["Baixa","Média","Alta","Urgente"] as Priority[]).map(p=><option key={p}>{p}</option>)}</select><small>Defina a prioridade da solicitação.</small></label><label>Prazo de entrega<input type="date" value={form.due} onChange={e=>setForm({...form,due:e.target.value})}/></label><label className="full">Descrição<textarea rows={4} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Descreva o que precisa ser realizado..."/></label></div><div className="modalActions"><button className="secondary" onClick={()=>setShowNew(false)}>Cancelar</button><button className="primary" onClick={createTask} disabled={saving||!form.title.trim()||!form.due||!formAreaIds.length||formAreaIds.some(id=>!(formMembersByArea[id]||[]).length)||formAreaIds.some(id=>(formMembersByArea[id]||[]).length>1&&!formOwners[id])}>{saving?"Salvando...":"Criar solicitação"}</button></div></div></div>}
+</div><label>Prioridade<select value={form.priority} onChange={e=>setForm({...form,priority:e.target.value as Priority})}>{(["Baixa","Média","Alta","Urgente"] as Priority[]).map(p=><option key={p}>{p}</option>)}</select><small>Defina a prioridade da demanda.</small></label><label>Prazo de entrega<input type="date" value={form.due} onChange={e=>setForm({...form,due:e.target.value})}/></label><label className="full">Descrição<textarea rows={4} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Descreva o que precisa ser realizado..."/></label></div><div className="modalActions"><button className="secondary" onClick={()=>setShowNew(false)}>Cancelar</button><button className="primary" onClick={createTask} disabled={saving||!form.title.trim()||!form.due||!formAreaIds.length||formAreaIds.some(id=>!(formMembersByArea[id]||[]).length)||formAreaIds.some(id=>(formMembersByArea[id]||[]).length>1&&!formOwners[id])}>{saving?"Salvando...":"Criar demanda"}</button></div></div></div>}
     {selectedMember&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedMember(null)}}><div className="modal teamMemberModal"><div className="modalHead"><div><p className="eyebrow">GESTÃO DA EQUIPE</p><h2>{selectedMember.full_name}</h2><p>{selectedMember.email||"E-mail não informado"}</p></div><button className="iconButton" onClick={()=>setSelectedMember(null)}><X/></button></div>
       {profile?.role==="admin"?<><div className="formGrid"><label className="full">Nome completo<input value={memberForm.full_name} disabled={!memberEditing} onChange={e=>setMemberForm({...memberForm,full_name:e.target.value})}/></label><label>Perfil de acesso<select value={memberForm.role} disabled={!memberEditing} onChange={e=>setMemberForm({...memberForm,role:e.target.value as Profile["role"]})}><option value="colaborador">Colaborador</option><option value="gestor">Gestor</option><option value="admin">Administrador</option></select></label><label>Situação<select value={memberForm.active?"true":"false"} disabled={!memberEditing} onChange={e=>setMemberForm({...memberForm,active:e.target.value==="true"})}><option value="true">Ativo</option><option value="false">Inativo</option></select></label></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,420px),1fr))",gap:16,marginTop:16,alignItems:"stretch"}}><section style={{minWidth:0,padding:18,border:"1px solid #e3e5ed",borderRadius:14,background:memberEditing?"#fff":"#fafafd",opacity:memberEditing?1:.88}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12,flexWrap:"wrap",marginBottom:14}}><div><b style={{display:"block",fontSize:14,color:"#252238"}}>Áreas vinculadas</b><small style={{display:"block",marginTop:4,color:"#777487"}}>Defina em quais áreas este colaborador poderá atuar.</small></div><span style={{padding:"5px 10px",borderRadius:20,background:"#f3edfb",color:"#7020c5",fontSize:12,fontWeight:700}}>{memberForm.area_ids.length} selecionada(s)</span></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10}}>{areas.map(a=><label key={a.id} style={{display:"flex",alignItems:"center",gap:11,minHeight:44,padding:"9px 12px",border:memberForm.area_ids.includes(a.id)?"1px solid #c9afe8":"1px solid #e7e8ee",borderRadius:10,background:memberForm.area_ids.includes(a.id)?"#faf7ff":"#fff",fontWeight:500,color:"#383548",cursor:memberEditing?"pointer":"default",transition:"background .15s,border-color .15s"}}><input type="checkbox" disabled={!memberEditing} checked={memberForm.area_ids.includes(a.id)} onChange={e=>setMemberForm(old=>({...old,area_ids:e.target.checked?[...old.area_ids,a.id]:old.area_ids.filter(id=>id!==a.id)}))} style={{width:17,height:17,margin:0,accentColor:"#7a1bd8",flexShrink:0}}/><span>{a.name}</span></label>)}</div><small style={{display:"block",marginTop:11,color:"#777487"}}>É possível vincular o colaborador a mais de uma área.</small></section><section style={{minWidth:0,padding:18,border:"1px solid #e3e5ed",borderRadius:14,background:memberEditing?"#fff":"#fafafd",opacity:memberEditing?1:.88}}><div style={{marginBottom:14}}><b style={{display:"block",fontSize:14,color:"#252238"}}>Permissão de estoque</b><small style={{display:"block",marginTop:4,color:"#777487"}}>Controle o acesso às operações de estoque independentemente das áreas vinculadas.</small></div>{memberForm.role==="admin"?<div style={{display:"flex",alignItems:"center",gap:12,padding:14,border:"1px solid #d9c8ed",borderRadius:11,background:"#faf7ff"}}><span style={{display:"grid",placeItems:"center",width:36,height:36,borderRadius:10,background:"#efe4fb",color:"#7020c5",fontSize:18,fontWeight:700}}>✓</span><div><b style={{display:"block",fontSize:13,color:"#3d2856"}}>Acesso automático</b><small style={{color:"#777487"}}>Administradores possuem acesso automático ao gerenciamento de estoque.</small></div></div>:<label style={{display:"flex",alignItems:"center",gap:12,padding:14,border:memberForm.stock_manager?"1px solid #c9afe8":"1px solid #e7e8ee",borderRadius:11,background:memberForm.stock_manager?"#faf7ff":"#fff",cursor:memberEditing?"pointer":"default"}}><input type="checkbox" disabled={!memberEditing} checked={memberForm.stock_manager} onChange={e=>setMemberForm({...memberForm,stock_manager:e.target.checked})} style={{width:18,height:18,margin:0,accentColor:"#7a1bd8",flexShrink:0}}/><span><b style={{display:"block",fontSize:13,color:"#383548"}}>Gerenciar Estoque</b><small style={{display:"block",marginTop:3,color:"#777487"}}>Permite cadastrar materiais e registrar movimentações de estoque.</small></span></label>}</section></div>{memberMessage&&<div className="errorBox" style={{marginTop:14}}>{memberMessage}</div>}<div className="modalActions">{!memberEditing?<><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button><button className="primary" onClick={()=>{setMemberMessage("");setMemberEditing(true)}}><Users size={15}/> Editar cadastro</button></>:<><button className="secondary" onClick={()=>{setMemberForm({full_name:selectedMember.full_name,role:selectedMember.role,area_ids:selectedMember.area_ids||[],active:selectedMember.active,stock_manager:selectedMember.stock_manager===true});setMemberEditing(false);setMemberConfirmOpen(false);setMemberMessage("");}}>Cancelar edição</button><button className="primary" onClick={()=>setMemberConfirmOpen(true)} disabled={memberSaving||!memberForm.full_name.trim()}>Revisar alterações</button></>}</div>{memberConfirmOpen&&<div style={{marginTop:16,padding:16,border:"1px solid #d9c5f0",background:"#fbf8ff",borderRadius:12}}><b style={{color:"#54218a"}}>Confirmar alterações do colaborador?</b><p style={{margin:"7px 0 12px",fontSize:13,color:"#5f5b6b"}}>Confira os dados antes de salvar. Nenhuma alteração será aplicada até sua confirmação.</p><div style={{display:"grid",gap:6,marginBottom:14,fontSize:13,color:"#454253"}}>{memberForm.full_name!==selectedMember.full_name&&<div><b>Nome:</b> {selectedMember.full_name} → {memberForm.full_name}</div>}{memberForm.role!==selectedMember.role&&<div><b>Perfil:</b> {selectedMember.role} → {memberForm.role}</div>}{memberForm.active!==selectedMember.active&&<div><b>Situação:</b> {selectedMember.active?"Ativo":"Inativo"} → {memberForm.active?"Ativo":"Inativo"}</div>}{JSON.stringify([...memberForm.area_ids].sort())!==JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<div><b>Áreas vinculadas:</b> {areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"} → {areas.filter(a=>memberForm.area_ids.includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"}</div>}{memberForm.stock_manager!==(selectedMember.stock_manager===true)&&<div><b>Permissão de estoque:</b> {selectedMember.stock_manager?"Habilitada":"Desabilitada"} → {memberForm.stock_manager?"Habilitada":"Desabilitada"}</div>}{memberForm.full_name===selectedMember.full_name&&memberForm.role===selectedMember.role&&memberForm.active===selectedMember.active&&memberForm.stock_manager===(selectedMember.stock_manager===true)&&JSON.stringify([...memberForm.area_ids].sort())===JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<span>Nenhuma alteração foi realizada.</span>}</div><div className="modalActions" style={{marginTop:0}}><button className="secondary" onClick={()=>setMemberConfirmOpen(false)} disabled={memberSaving}>Voltar e revisar</button><button className="primary" onClick={()=>void saveMember()} disabled={memberSaving||!memberForm.full_name.trim()}>{memberSaving?"Salvando...":"Confirmar e salvar"}</button></div></div>}</>:<><div className="detailGrid"><div><small>Nome completo</small><b>{selectedMember.full_name}</b></div><div><small>E-mail</small><b>{selectedMember.email||"Não informado"}</b></div><div><small>Perfil de acesso</small><b>{selectedMember.role==="admin"?"Administrador":selectedMember.role==="gestor"?"Gestor":"Colaborador"}</b></div><div><small>Situação</small><b>{selectedMember.active?"Ativo":"Inativo"}</b></div><div><small>Áreas vinculadas</small><b>{(selectedMember.area_ids||[]).length ? areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(" · ") : "Não definidas"}</b></div><div><small>Permissão de estoque</small><b>{selectedMember.role==="admin"?"Acesso automático":selectedMember.stock_manager?"Gerencia estoque":"Sem permissão"}</b></div></div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button></div></>}
       <div className="panel" style={{marginTop:22}}>
@@ -1994,7 +1994,7 @@ export default function Home() {
         <div className="requestDetailTitle">
           <span className="requestProtocol">PROTOCOLO #{selected.protocol}</span>
           {detailEditing && isManager ?
-            <label className="requestControlLabel">Título da solicitação
+            <label className="requestControlLabel">Título da demanda
               <input value={detailDraft?.title??selected.title} onChange={e=>setDetailDraft(current=>current?{...current,title:e.target.value}:current)} />
             </label> :
             <h2>{selected.title}</h2>}
@@ -2002,12 +2002,12 @@ export default function Home() {
         </div>
         <div className="requestHeaderActions">
           {!detailEditing && (isManager || selected.requesterId===profile?.id || selected.areaAssignments.some(a=>a.ownerId===profile?.id&&selected.requesterId!==profile?.id)) &&
-            <button type="button" className="requestEditButton" onClick={()=>beginRequestEditing(selected)}><ClipboardList size={17}/> Editar solicitação</button>}
+            <button type="button" className="requestEditButton" onClick={()=>beginRequestEditing(selected)}><ClipboardList size={17}/> Editar demanda</button>}
           {detailEditing && <>
             <button type="button" className="secondary" onClick={cancelRequestEditing} disabled={detailSaving}>Cancelar edição</button>
             <button type="button" className="primary" onClick={()=>void saveRequestDetails(selected)} disabled={detailSaving}>{detailSaving?"Salvando...":"Salvar alterações"}</button>
           </>}
-          <button className="iconButton" onClick={()=>setSelected(null)} disabled={detailSaving} aria-label="Fechar solicitação"><X size={18}/></button>
+          <button className="iconButton" onClick={()=>setSelected(null)} disabled={detailSaving} aria-label="Fechar demanda"><X size={18}/></button>
         </div>
       </header>
 
@@ -2043,7 +2043,7 @@ export default function Home() {
       <section className="requestDescription">
         <div className="requestSectionHeading">
           <span className="requestSectionIcon"><ClipboardList size={20}/></span>
-          <div><h3>Descrição da solicitação</h3><p>Detalhamento do que precisa ser realizado</p></div>
+          <div><h3>Descrição da demanda</h3><p>Detalhamento do que precisa ser realizado</p></div>
         </div>
         {detailEditing && isManager ?
           <textarea rows={4} value={detailDraft?.description??selected.description} onChange={e=>setDetailDraft(current=>current?{...current,description:e.target.value}:current)} /> :
@@ -2057,7 +2057,7 @@ export default function Home() {
           <div><h3>Acompanhamento por área</h3><p>Responsáveis e andamento de cada área envolvida</p></div>
           <span className="requestAreaCount">{shownAreas.length} {shownAreas.length===1?"área":"áreas"}</span>
         </div>
-        {detailEditing && areaClosed && <p className="areaEditNote">Solicitação encerrada. As áreas estão bloqueadas.</p>}
+        {detailEditing && areaClosed && <p className="areaEditNote">Demanda encerrada. As áreas estão bloqueadas.</p>}
         {editingAreas && <div className="areaEditTools">
           <label>Adicionar área
             <select value="" disabled={detailSaving||!availableAreas.length} onChange={e=>chooseArea(e.target.value)}>
@@ -2136,7 +2136,7 @@ export default function Home() {
         <section className="requestDeleteSection">
           {deleteConfirm ?
             <div className="requestDeleteConfirm">
-              <div><strong>Confirmar exclusão?</strong><p>A solicitação será retirada das listas, mas permanecerá preservada no histórico do banco de dados.</p></div>
+              <div><strong>Confirmar exclusão?</strong><p>A demanda será retirada das listas, mas permanecerá preservada no histórico do banco de dados.</p></div>
               <div className="modalActions">
                 <button className="secondary" onClick={()=>setDeleteConfirm(false)} disabled={deletingTask}>Cancelar</button>
                 <button className="requestDeleteButton" onClick={()=>deleteTask(selected)} disabled={deletingTask}>{deletingTask?"Excluindo...":"Confirmar exclusão"}</button>
@@ -2144,7 +2144,7 @@ export default function Home() {
             </div> :
             <div className="requestFooterActions">
               <button className="secondary" onClick={()=>setSelected(null)}>Fechar</button>
-              <button className="requestDeleteButton" onClick={()=>setDeleteConfirm(true)}>Excluir solicitação</button>
+              <button className="requestDeleteButton" onClick={()=>setDeleteConfirm(true)}>Excluir demanda</button>
             </div>}
         </section>}
       {!isManager&&selected.requesterId!==profile?.id&&
@@ -2153,7 +2153,7 @@ export default function Home() {
       <section className="requestConversation">
         <div className="requestSectionHeading requestConversationHeading">
           <span className="requestSectionIcon"><MessageCircle size={20}/></span>
-          <div><h3>Conversa da solicitação</h3><p>Mensagens entre o solicitante e os responsáveis pela demanda.</p></div>
+          <div><h3>Conversa da demanda</h3><p>Mensagens entre o solicitante e os responsáveis pela demanda.</p></div>
           <span className="requestUnreadCount">{unreadCounts[selected.id]||0} não lida(s)</span>
         </div>
         <div className="requestConversationMessages">
@@ -2220,7 +2220,7 @@ export default function Home() {
           onNavigate={section=>setActive(section)}
           onSelectTask={setSelected}
         />}
-        {active==="Solicitações" && <Solicitacoes
+        {active==="Demandas" && <Solicitacoes
           search={search}
           onSearchChange={setSearch}
           requestUserFilter={requestUserFilter}

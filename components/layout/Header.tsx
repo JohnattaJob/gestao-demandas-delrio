@@ -162,8 +162,12 @@ export default function Header({
                           <span className="notificationItemDot" />
 
                           <span className="notificationItemContent">
-                            <b>{item.title}</b>
-                            <span>{item.message}</span>
+                            <b>{item.notification_type === "request_area_assigned"
+                              ? item.title.replace(/^Nova solicitação atribuída/, "Nova demanda atribuída")
+                              : item.title}</b>
+                            <span>{item.notification_type === "request_area_assigned"
+                              ? item.message.replace(/^A solicitação #/, "A demanda #")
+                              : item.message}</span>
                             <small>
                               {new Date(item.created_at).toLocaleString(
                                 "pt-BR",
