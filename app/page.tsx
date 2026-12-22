@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { createRecoveryGate } from "@/lib/passwordRecovery";
 import type { Session, User } from "@supabase/supabase-js";
 import {
   Activity, BarChart3, CalendarDays, CheckCircle2, ChevronDown, ClipboardList,
@@ -83,7 +84,25 @@ export default function Home() {
   const [loginError,setLoginError] = useState("");
   const [forgotPasswordMode,setForgotPasswordMode] = useState(false);
   const [passwordRecoveryMode,setPasswordRecoveryMode] = useState(false);
-  const [recoveryEmailSent,setRecoveryEmailSent] = useState(false);
+  const [recoveryGate] = useState(() => createRecoveryGate());
+  const [recoveryWait,setRecoveryWait] = useState(0);
+  const [requestStatus,setRequestStatus] = useState<"idle"|"sent"|"limited"|"failed">("idle");
+  const recoveryKey = "delrio:recovery-until";
+
+  useEffect(() => {
+    if (!forgotPasswordMode) return;
+    try {
+      recoveryGate.restore(Number(window.sessionStorage.getItem(recoveryKey)));
+    } catch { /* O bloqueio em memória continua ativo sem armazenamento. */ }
+    setRecoveryWait(recoveryGate.remaining());
+  }, [forgotPasswordMode, recoveryGate]);
+
+  const countingDown = forgotPasswordMode && recoveryWait > 0;
+  useEffect(() => {
+    if (!countingDown) return;
+    const timer = window.setInterval(() => setRecoveryWait(recoveryGate.remaining()), 1000);
+    return () => window.clearInterval(timer);
+  }, [countingDown, recoveryGate]);
   const [recoveryMessage,setRecoveryMessage] = useState("");
   const [recoveryError,setRecoveryError] = useState("");
   const [newPassword,setNewPassword] = useState("");
@@ -755,11 +774,23 @@ export default function Home() {
     setLoginLoading(false);
   }
   async function requestPasswordReset(e:FormEvent) {
-    e.preventDefault(); if(!supabase)return;
-    setRecoveryLoading(true);setRecoveryError("");setRecoveryMessage("");
-    const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.origin});
-    if(error)setRecoveryError("Não foi possível enviar o e-mail agora. Tente novamente em instantes.");
-    else setRecoveryEmailSent(true);
+    e.preventDefault();
+    const client = supabase;
+    if (!client || recoveryLoading || recoveryGate.remaining() > 0) return;
+    setRecoveryLoading(true);
+    setRequestStatus("idle");
+    setRecoveryMessage("");
+    const result = await recoveryGate.request(() =>
+      client.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin })
+    );
+    if (!result) return; // Outro envio já controla o estado do formulário.
+    if (result.status !== "failed") {
+      try {
+        window.sessionStorage.setItem(recoveryKey, String(result.until));
+      } catch { /* O armazenamento pode estar desabilitado. */ }
+    }
+    setRecoveryWait(recoveryGate.remaining());
+    setRequestStatus(result.status);
     setRecoveryLoading(false);
   }
   async function updatePassword(e:FormEvent) {
@@ -1633,7 +1664,73 @@ export default function Home() {
   }
   if (authLoading) return <div className="authScreen"><div className="authCard"><img src="/logo-delrio.svg" alt="DelRio" className="brandLogo authBrandLogo" /><h1>Gestão de Demandas DelRio</h1><p>Verificando sua sessão...</p></div></div>;
   if(passwordRecoveryMode) return <div className="authScreen"><form className="authCard" onSubmit={updatePassword}><div className="authBrand"><img src="/logo-delrio.svg" alt="DelRio" className="brandLogo authBrandLogo" /><div><small>GESTÃO DE DEMANDAS</small></div></div><p className="eyebrow">RECUPERAÇÃO DE ACESSO</p><h1>Defina sua nova senha</h1><p className="authSub">Escolha uma senha com pelo menos 8 caracteres.</p><label>Nova senha<input type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Digite a nova senha" minLength={8} required/></label><label>Confirmar nova senha<input type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} placeholder="Digite novamente a nova senha" minLength={8} required/></label>{recoveryError&&<div className="errorBox">{recoveryError}</div>}<button className="primary authSubmit" disabled={recoveryLoading}>{recoveryLoading?"Salvando...":"Redefinir senha"}</button></form></div>;
-  if (!session) return <div className="authScreen"><form className="authCard" onSubmit={forgotPasswordMode?requestPasswordReset:signIn}><div className="authBrand"><img src="/logo-delrio.svg" alt="DelRio" className="brandLogo authBrandLogo" /><div><small>GESTÃO DE DEMANDAS</small></div></div><p className="eyebrow">AMBIENTE DE MARKETING</p><h1>{forgotPasswordMode?"Recuperar senha":"Acesse sua conta"}</h1><p className="authSub">{forgotPasswordMode?"Informe seu e-mail cadastrado para receber o link de redefinição.":"Entre com seu e-mail e senha cadastrados no sistema."}</p><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>{setEmail(e.target.value);setRecoveryEmailSent(false);setRecoveryError("");}} placeholder="seuemail@delrio.com.br" required/></label>{!forgotPasswordMode&&<label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Digite sua senha" required/></label>}{loginError&&!forgotPasswordMode&&<div className="errorBox">{loginError}</div>}{recoveryError&&<div className="errorBox">{recoveryError}</div>}{recoveryEmailSent&&<div className="successBox">Se o endereço estiver cadastrado, você receberá um e-mail com as instruções para redefinir sua senha.</div>}{!forgotPasswordMode?<button type="button" className="textButton" onClick={()=>{setForgotPasswordMode(true);setLoginError("");setRecoveryError("");}}>Esqueci minha senha</button>:<button className="primary authSubmit" disabled={recoveryLoading}>{recoveryLoading?"Enviando...":"Enviar link de recuperação"}</button>}{forgotPasswordMode&&<button type="button" className="textButton" onClick={()=>{setForgotPasswordMode(false);setRecoveryEmailSent(false);setRecoveryError("");}}>Voltar para o login</button>}{!forgotPasswordMode&&<button className="primary authSubmit" disabled={loginLoading}>{loginLoading?"Entrando...":"Entrar"}</button>}<small className="authFoot">Acesso restrito à equipe autorizada.</small></form></div>;
+  if (!session) return (
+    <div className="authScreen">
+      <form className="authCard" onSubmit={forgotPasswordMode ? requestPasswordReset : signIn}>
+        <div className="authBrand">
+          <img src="/logo-delrio.svg" alt="DelRio" className="brandLogo authBrandLogo" />
+          <div><small>GESTÃO DE DEMANDAS</small></div>
+        </div>
+        <p className="eyebrow">AMBIENTE DE MARKETING</p>
+        <h1>{forgotPasswordMode ? "Recuperar senha" : "Acesse sua conta"}</h1>
+        <p className="authSub">{forgotPasswordMode
+          ? "Informe seu e-mail cadastrado para receber o link de redefinição."
+          : "Entre com seu e-mail e senha cadastrados no sistema."}</p>
+        <label>E-mail
+          <input type="email" autoComplete="username" value={email} required
+            disabled={forgotPasswordMode && recoveryLoading}
+            onChange={e => { setEmail(e.target.value); setRequestStatus("idle"); setRecoveryError(""); }}
+            placeholder="seuemail@delrio.com.br" />
+        </label>
+        {forgotPasswordMode ? (
+          <>
+            {requestStatus === "sent" && (
+              <div className="successBox" role="status" style={{background:"#ecfdf5",color:"#065f46",padding:12,borderRadius:10,fontSize:13,lineHeight:1.5}}>
+                Solicitação recebida. Se o e-mail estiver cadastrado, você receberá o link de redefinição.
+                Confira a caixa de entrada e a pasta de spam.
+              </div>
+            )}
+            {requestStatus === "limited" && (
+              <p className="authSub" role="status">
+                Limite temporário de envios. Confira se o link já chegou antes de tentar novamente.
+              </p>
+            )}
+            {requestStatus === "failed" && (
+              <div className="errorBox" role="alert">
+                Não foi possível confirmar o envio. Verifique sua conexão e tente novamente.
+              </div>
+            )}
+            <button type="submit" className="primary authSubmit" disabled={recoveryLoading || countingDown}>
+              {recoveryLoading ? "Enviando..." : countingDown ? `Aguarde ${recoveryWait}s`
+                : requestStatus === "sent" || requestStatus === "limited"
+                  ? "Reenviar e-mail" : "Enviar link de recuperação"}
+            </button>
+            <button type="button" className="textButton" disabled={recoveryLoading}
+              onClick={() => { setForgotPasswordMode(false); setRequestStatus("idle"); setRecoveryError(""); }}>
+              Voltar para o login
+            </button>
+          </>
+        ) : (
+          <>
+            <label>Senha
+              <input type="password" autoComplete="current-password" value={password}
+                onChange={e => setPassword(e.target.value)} placeholder="Digite sua senha" required />
+            </label>
+            {loginError && <div className="errorBox">{loginError}</div>}
+            {recoveryMessage && <div className="successBox" role="status" style={{background:"#ecfdf5",color:"#065f46",padding:12,borderRadius:10,fontSize:13,lineHeight:1.5}}>{recoveryMessage}</div>}
+            <button type="button" className="textButton"
+              onClick={() => { setForgotPasswordMode(true); setLoginError(""); setRecoveryError(""); setRecoveryMessage(""); }}>
+              Esqueci minha senha
+            </button>
+            <button type="submit" className="primary authSubmit" disabled={loginLoading}>
+              {loginLoading ? "Entrando..." : "Entrar"}
+            </button>
+          </>
+        )}
+        <small className="authFoot">Acesso restrito à equipe autorizada.</small>
+      </form>
+    </div>
+  );
 
   const auditActors = [...new Set(auditLogs.map(log=>log.actor_name || "Sistema"))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const auditModules = [...new Set(auditLogs.map(log=>log.table_name))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
