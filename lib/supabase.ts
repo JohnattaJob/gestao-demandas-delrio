@@ -36,6 +36,9 @@ function getSessionStorage(): Storage | undefined {
   }
 }
 
+// O cliente consome o fragmento do link ao inicializar.
+export const inviteState = { pending: typeof window !== "undefined" &&
+  new URLSearchParams(window.location.hash.slice(1)).get("type") === "invite" };
 const browserStorage = getSessionStorage();
 
 export const supabase =
