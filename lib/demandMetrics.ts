@@ -51,3 +51,15 @@ export function byOwner(tasks: Pick<Task, "areaAssignments" | "due">[], today: s
   }
   return [...rows.values()].sort((a,b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
 }
+
+// O chamador seleciona as demandas abertas (Dashboard) ou todo o resultado
+// filtrado (Relatórios). Uma mesma demanda soma no máximo uma vez por área.
+export function byArea(tasks: Pick<Task, "area" | "areaAssignments">[], names: string[]) {
+  const counts = new Map<string, number>();
+  for (const task of tasks) {
+    const areas = new Set(task.areaAssignments.map(a => a.area).filter(Boolean));
+    if (!areas.size && task.area) areas.add(task.area);
+    for (const area of areas) counts.set(area, (counts.get(area) ?? 0) + 1);
+  }
+  return names.map(name => ({ name, total: counts.get(name) ?? 0 }));
+}

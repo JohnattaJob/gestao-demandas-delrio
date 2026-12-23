@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byOwner, summarize, category, emptyMetrics } from "../lib/demandMetrics.ts";
+import { byArea, byOwner, summarize, category, emptyMetrics } from "../lib/demandMetrics.ts";
 
 const today = "2026-12-23", past = "2026-12-22";
 const assignment = (ownerId, status) => ({ ownerId, owner: ownerId, status });
@@ -57,4 +57,17 @@ test("sem responsável fica no relatório e não cria um colaborador",()=>{
   assert.deepEqual(byOwner(tasks,today),[]);
   assert.deepEqual(totals(byOwner(tasks,today,true)[0]),[1,0,0,0,1,0]);
   assert.deepEqual(summarize([],today),emptyMetrics());
+});
+
+test("uma demanda compartilhada soma uma vez no geral e uma em cada área", () => {
+  const names = ["Criação", "Trade Marketing", "Eventos"];
+  const task = {area: names[0], status: "Recebida", due: today,
+    areaAssignments: [{area:names[0]}, {area:names[1]}, {area:names[1]}]};
+  assert.equal(summarize([task], today).total, 1);
+  assert.deepEqual(byArea([task], names).map(row=>row.total), [1,1,0]);
+});
+
+test("sem vínculos de área, usa a área principal e preserva a ordem do painel", () => {
+  const rows = byArea([{area:"Trade Marketing", areaAssignments:[]}], ["Criação","Trade Marketing"]);
+  assert.deepEqual(rows, [{name:"Criação",total:0},{name:"Trade Marketing",total:1}]);
 });

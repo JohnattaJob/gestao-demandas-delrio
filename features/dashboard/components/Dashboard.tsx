@@ -8,7 +8,7 @@ import {
 
 import Pagination from "@/components/shared/Pagination";
 import DemandSummary from "@/components/shared/DemandSummary";
-import type { DemandMetrics, OwnerMetrics } from "@/lib/demandMetrics";
+import { byArea, type DemandMetrics, type OwnerMetrics } from "@/lib/demandMetrics";
 import TaskTable from "@/components/shared/TaskTable";
 import type { Task } from "@/types";
 
@@ -240,7 +240,7 @@ export default function Dashboard({
           <div className="panelHead">
             <div>
               <h3>Distribuição por área</h3>
-              <p>Volume de demandas abertas no per&#xED;odo</p>
+              <p>Cada demanda em aberto conta uma vez por área vinculada.</p>
             </div>
           </div>
           <div className="areaBars">
@@ -251,11 +251,7 @@ export default function Dashboard({
 
               const totalAbertas = tarefasAbertas.length;
 
-              return areaNames.map(area => {
-                const total = tarefasAbertas.filter(
-                  task => task.area === area
-                ).length;
-
+              return byArea(tarefasAbertas, areaNames).map(({ name: area, total }) => {
                 return (
                   <div className="barRow" key={area}>
                     <div><span>{area}</span><b>{total}</b></div>

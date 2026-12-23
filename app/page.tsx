@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { supabase, inviteState } from "@/lib/supabase";
 import { canOpenSettings, currentProfile } from "@/lib/settingsAccess";
-import { byOwner, emptyMetrics, summarize } from "@/lib/demandMetrics";
+import { byArea, byOwner, emptyMetrics, summarize } from "@/lib/demandMetrics";
 import DemandSummary from "@/components/shared/DemandSummary";
 import MainLayout from "@/components/layout/MainLayout";
 import Pagination from "@/components/shared/Pagination";
@@ -939,7 +939,7 @@ export default function Home() {
   const reportOverdueRate = reportOpenBase ? Math.round(reportLate/reportOpenBase*100) : 0;
   const reportCompletionBase = reportMetrics.total - reportCancelled;
   const reportCompletionRate = reportCompletionBase ? Math.round(reportDone/reportCompletionBase*100) : 0;
-  const reportByArea = areaNames.map(name=>({name,total:reportTasks.filter(t=>t.areaAssignments.some(a=>a.area===name)).length})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);
+  const reportByArea = byArea(reportTasks, areaNames).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);
   const reportByOwner = byOwner(reportTasks, todayKey, true);
   const reportDateLabel = reportDateMode==="created"?"data de abertura":reportDateMode==="completed"?"data de conclusão":"data do prazo";
   const exportReports = () => {
