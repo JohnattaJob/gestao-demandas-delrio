@@ -10,7 +10,7 @@ import {
   MessageCircle, Send, Bell, ShieldCheck, FileSearch, ImagePlus, Upload
 } from "lucide-react";
 import { supabase, inviteState } from "@/lib/supabase";
-import { canOpenSettings } from "@/lib/settingsAccess";
+import { canOpenSettings, currentProfile } from "@/lib/settingsAccess";
 import MainLayout from "@/components/layout/MainLayout";
 import Pagination from "@/components/shared/Pagination";
 import Stat from "@/components/shared/Stat";
@@ -108,7 +108,9 @@ export default function Home() {
   const [newPassword,setNewPassword] = useState("");
   const [confirmNewPassword,setConfirmNewPassword] = useState("");
   const [recoveryLoading,setRecoveryLoading] = useState(false);
-  const [profile,setProfile] = useState<Profile|null>(null);
+  const [loadedProfile,setProfile] = useState<Profile|null>(null);
+  const profile = currentProfile(loadedProfile, session?.user.id);
+  const canViewAudit = profile?.role === "admin";
   const [areas,setAreas] = useState<Area[]>([]);
   const [tasks,setTasks] = useState<Task[]>([]);
   const [members,setMembers] = useState<Profile[]>([]);
@@ -118,7 +120,8 @@ export default function Home() {
   const [detailMembersByArea,setDetailMembersByArea] = useState<Record<string,AreaMember[]>>({});
   const [dataLoading,setDataLoading] = useState(false);
   const [dataError,setDataError] = useState("");
-  const [active,setActive] = useState("Dashboard");
+  const [section,setActive] = useState("Dashboard");
+  const active = section === "Auditoria" && !canViewAudit ? "Dashboard" : section;
   const [stockSection,setStockSection] = useState<"materiais"|"alertas"|"consumo">("materiais");
   const [search,setSearch] = useState("");
   const [requestUserFilter,setRequestUserFilter] = useState("Todos");
@@ -221,6 +224,7 @@ export default function Home() {
   const [orderDraftItems,setOrderDraftItems] = useState<{material_id:string;quantity:string}[]>([{material_id:"",quantity:"1"}]);
   const [auditLogs,setAuditLogs] = useState<AuditLog[]>([]);
   const [auditLoading,setAuditLoading] = useState(false);
+  const [auditRefresh, setAuditRefresh] = useState(0);
   const [auditError,setAuditError] = useState("");
   const [auditSearch,setAuditSearch] = useState("");
   const [auditActorFilter,setAuditActorFilter] = useState("Todos");
@@ -238,9 +242,10 @@ export default function Home() {
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); setLoginError("As variáveis do Supabase não foram encontradas. Confira o arquivo .env.local e reinicie o servidor."); return; }
-    supabase.auth.getSession().then(({data}) => { setSession(data.session); if(data.session && inviteState.pending){inviteState.pending=false;setPasswordRecoveryMode(true);} setAuthLoading(false); });
-    const { data: listener } = supabase.auth.onAuthStateChange((event,nextSession) => { setSession(nextSession); if(event === "SIGNED_OUT") setProfile(null); if(event === "PASSWORD_RECOVERY" || (nextSession && inviteState.pending)){inviteState.pending=false;setPasswordRecoveryMode(true);setForgotPasswordMode(false);setRecoveryError("");setRecoveryMessage("");} });
-    return () => listener.subscription.unsubscribe();
+    let sessionPending = true;
+    supabase.auth.getSession().then(({data}) => { if (!sessionPending) return; setSession(data.session); if(data.session && inviteState.pending){inviteState.pending=false;setPasswordRecoveryMode(true);} setAuthLoading(false); });
+    const { data: listener } = supabase.auth.onAuthStateChange((event,nextSession) => { sessionPending = false; setAuthLoading(false); setSession(nextSession); if(event === "SIGNED_OUT") setProfile(null); if(event === "PASSWORD_RECOVERY" || (nextSession && inviteState.pending)){inviteState.pending=false;setPasswordRecoveryMode(true);setForgotPasswordMode(false);setRecoveryError("");setRecoveryMessage("");} });
+    return () => { sessionPending = false; listener.subscription.unsubscribe(); };
   },[]);
 
   const loadData = useCallback(async (user: User) => {
@@ -378,19 +383,20 @@ export default function Home() {
   }
 
 
-  const loadAuditLogs = useCallback(async () => {
-    if (!supabase || profile?.role !== "admin") {
+  const loadAuditLogs = useCallback(async (signal: AbortSignal) => {
+    if (!supabase || !canViewAudit) {
       setAuditLogs([]);
       setAuditError("A consulta da auditoria é restrita a administradores.");
       return;
     }
     setAuditLoading(true);
     setAuditError("");
-    const {data,error} = await supabase.from("audit_logs").select("id,actor_id,actor_name,actor_email,action,table_name,record_id,old_values,new_values,created_at").order("created_at",{ascending:false}).limit(500);
+    const {data,error} = await supabase.from("audit_logs").select("id,actor_id,actor_name,actor_email,action,table_name,record_id,old_values,new_values,created_at").order("created_at",{ascending:false}).limit(500).abortSignal(signal);
+    if (signal.aborted) return;
     if (error) { setAuditError("Não foi possível carregar a auditoria: " + error.message); setAuditLogs([]); }
     else setAuditLogs((data || []) as AuditLog[]);
     setAuditLoading(false);
-  },[profile?.role]);
+  },[canViewAudit]);
 
   const loadNotifications = useCallback(async () => {
     if (!supabase || !profile?.id) {
@@ -707,7 +713,19 @@ export default function Home() {
   }, [active, session?.user.id, profile?.id]);
   useEffect(() => { if (active === "Estoque" && profile) loadStock(); },[active,profile,loadStock]);
   useEffect(() => { if (active === "Pedidos de Materiais" && profile) loadMaterialOrders(); },[active,profile,loadMaterialOrders]);
-  useEffect(() => { if (active === "Auditoria" && profile?.role === "admin") void loadAuditLogs(); },[active,profile?.role,loadAuditLogs]);
+  useEffect(() => {
+    if (!canViewAudit) {
+      if (section === "Auditoria") setActive("Dashboard");
+      setSelectedAuditLog(null);
+      setAuditLogs([]);
+      setAuditError("");
+      setAuditLoading(false);
+    } else if (section === "Auditoria") {
+      const controller = new AbortController();
+      void loadAuditLogs(controller.signal);
+      return () => controller.abort();
+    }
+  }, [section, canViewAudit, loadAuditLogs, auditRefresh]);
   useEffect(() => { setDeleteConfirm(false); setCompleteConfirm(false); setListPage("comments",1); }, [selected?.id]);
   useEffect(() => { setListPage("orderItems",1); setListPage("orderHistory",1); },[selectedMaterialOrder]);
   useEffect(() => { setListPage("memberTasks",1); },[selectedMember?.id]);
@@ -1751,6 +1769,7 @@ export default function Home() {
       active,
       canViewSettings,
       onNavigate: (name) => {
+        if (name === "Auditoria" && !canViewAudit) return;
         if (name === "Configurações" && !canViewSettings) return;
         setActive(name);
         setSelected(null);
@@ -1780,7 +1799,7 @@ export default function Home() {
     }}
     overlays={
       <>
-{selectedAuditLog&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedAuditLog(null)}}><div className="modal" style={{width:"min(760px,94vw)",maxHeight:"86vh",overflowY:"auto",boxSizing:"border-box"}}><div className="modalHead"><div><p className="eyebrow">DETALHES DA AUDITORIA</p><h2>{selectedAuditLog.action==="INSERT"?"Inclusão":selectedAuditLog.action==="UPDATE"?"Alteração":"Exclusão"} · {selectedAuditLog.table_name.replaceAll("_"," ")}</h2><p>{new Date(selectedAuditLog.created_at).toLocaleString("pt-BR")}</p></div><button className="iconButton" onClick={()=>setSelectedAuditLog(null)} aria-label="Fechar detalhes"><X/></button></div><div className="detailGrid" style={{marginBottom:18}}><div><small>Colaborador</small><b>{selectedAuditLog.actor_name||"Sistema"}</b></div><div><small>E-mail</small><b>{selectedAuditLog.actor_email||"Ação automática"}</b></div><div style={{gridColumn:"1 / -1"}}><small>Registro</small><b style={{fontFamily:"monospace",fontSize:11,overflowWrap:"anywhere"}}>{selectedAuditLog.record_id||"—"}</b></div></div><div style={{display:"grid",gap:10}}>{(()=>{const oldValues=selectedAuditLog.old_values||{};const newValues=selectedAuditLog.new_values||{};const keys=[...new Set([...Object.keys(oldValues),...Object.keys(newValues)])].filter(key=>!["created_at","updated_at"].includes(key));const visibleKeys=(selectedAuditLog.action==="INSERT"?Object.keys(newValues):selectedAuditLog.action==="DELETE"?Object.keys(oldValues):keys.filter(key=>JSON.stringify(oldValues[key])!==JSON.stringify(newValues[key]))).filter(key=>!["created_at","updated_at"].includes(key));const displayValue=(value:any)=>value===null||value===undefined?"—":typeof value==="object"?JSON.stringify(value):String(value);return visibleKeys.length?visibleKeys.map(key=><div key={key} style={{padding:"12px 14px",border:"1px solid #e8e3ef",borderRadius:11,background:"#fcfbfe",display:"grid",gap:7}}><b style={{fontSize:12,color:"#4b3b5f",textTransform:"capitalize"}}>{key.replaceAll("_"," ")}</b>{selectedAuditLog.action==="INSERT"?<div style={{fontSize:13,color:"#454253",overflowWrap:"anywhere"}}><span style={{color:"#7a1bd8",fontWeight:700}}>Novo valor:</span> {displayValue(newValues[key])}</div>:selectedAuditLog.action==="DELETE"?<div style={{fontSize:13,color:"#454253",overflowWrap:"anywhere"}}><span style={{color:"#b42318",fontWeight:700}}>Valor removido:</span> {displayValue(oldValues[key])}</div>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:8}}><div style={{padding:10,borderRadius:8,background:"#f3f3f6",fontSize:13,overflowWrap:"anywhere"}}><small style={{display:"block",color:"#777486",fontWeight:700,marginBottom:4}}>ANTERIOR</small>{displayValue(oldValues[key])}</div><div style={{padding:10,borderRadius:8,background:"#f5edff",fontSize:13,overflowWrap:"anywhere"}}><small style={{display:"block",color:"#7a1bd8",fontWeight:700,marginBottom:4}}>NOVO</small>{displayValue(newValues[key])}</div></div>}</div>):<div className="auditEmpty">Não há campos detalhados neste registro.</div>})()}</div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedAuditLog(null)}>Fechar</button></div></div></div>}
+{canViewAudit && selectedAuditLog&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedAuditLog(null)}}><div className="modal" style={{width:"min(760px,94vw)",maxHeight:"86vh",overflowY:"auto",boxSizing:"border-box"}}><div className="modalHead"><div><p className="eyebrow">DETALHES DA AUDITORIA</p><h2>{selectedAuditLog.action==="INSERT"?"Inclusão":selectedAuditLog.action==="UPDATE"?"Alteração":"Exclusão"} · {selectedAuditLog.table_name.replaceAll("_"," ")}</h2><p>{new Date(selectedAuditLog.created_at).toLocaleString("pt-BR")}</p></div><button className="iconButton" onClick={()=>setSelectedAuditLog(null)} aria-label="Fechar detalhes"><X/></button></div><div className="detailGrid" style={{marginBottom:18}}><div><small>Colaborador</small><b>{selectedAuditLog.actor_name||"Sistema"}</b></div><div><small>E-mail</small><b>{selectedAuditLog.actor_email||"Ação automática"}</b></div><div style={{gridColumn:"1 / -1"}}><small>Registro</small><b style={{fontFamily:"monospace",fontSize:11,overflowWrap:"anywhere"}}>{selectedAuditLog.record_id||"—"}</b></div></div><div style={{display:"grid",gap:10}}>{(()=>{const oldValues=selectedAuditLog.old_values||{};const newValues=selectedAuditLog.new_values||{};const keys=[...new Set([...Object.keys(oldValues),...Object.keys(newValues)])].filter(key=>!["created_at","updated_at"].includes(key));const visibleKeys=(selectedAuditLog.action==="INSERT"?Object.keys(newValues):selectedAuditLog.action==="DELETE"?Object.keys(oldValues):keys.filter(key=>JSON.stringify(oldValues[key])!==JSON.stringify(newValues[key]))).filter(key=>!["created_at","updated_at"].includes(key));const displayValue=(value:any)=>value===null||value===undefined?"—":typeof value==="object"?JSON.stringify(value):String(value);return visibleKeys.length?visibleKeys.map(key=><div key={key} style={{padding:"12px 14px",border:"1px solid #e8e3ef",borderRadius:11,background:"#fcfbfe",display:"grid",gap:7}}><b style={{fontSize:12,color:"#4b3b5f",textTransform:"capitalize"}}>{key.replaceAll("_"," ")}</b>{selectedAuditLog.action==="INSERT"?<div style={{fontSize:13,color:"#454253",overflowWrap:"anywhere"}}><span style={{color:"#7a1bd8",fontWeight:700}}>Novo valor:</span> {displayValue(newValues[key])}</div>:selectedAuditLog.action==="DELETE"?<div style={{fontSize:13,color:"#454253",overflowWrap:"anywhere"}}><span style={{color:"#b42318",fontWeight:700}}>Valor removido:</span> {displayValue(oldValues[key])}</div>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:8}}><div style={{padding:10,borderRadius:8,background:"#f3f3f6",fontSize:13,overflowWrap:"anywhere"}}><small style={{display:"block",color:"#777486",fontWeight:700,marginBottom:4}}>ANTERIOR</small>{displayValue(oldValues[key])}</div><div style={{padding:10,borderRadius:8,background:"#f5edff",fontSize:13,overflowWrap:"anywhere"}}><small style={{display:"block",color:"#7a1bd8",fontWeight:700,marginBottom:4}}>NOVO</small>{displayValue(newValues[key])}</div></div>}</div>):<div className="auditEmpty">Não há campos detalhados neste registro.</div>})()}</div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedAuditLog(null)}>Fechar</button></div></div></div>}
     {showNewMaterialOrder&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNewMaterialOrder(false)}}><div className="modal orderModal" style={{maxWidth:820}}>
       <style>{`
   /* Identidade visual — Novo pedido de materiais */
@@ -2593,8 +2612,8 @@ export default function Home() {
           onEdit={m=>openMember(m,true)}
           onRefresh={async()=>{if(session?.user) await loadData(session.user)}}
         />}
-        {active==="Auditoria" && profile?.role==="admin" && <>
-          <div className="pageHeading"><div><p className="eyebrow">CONTROLE E RASTREABILIDADE</p><h1>Auditoria</h1><p className="sub">Consulte as ações realizadas nos módulos operacionais e administrativos.</p></div><button className="secondary" type="button" onClick={()=>void loadAuditLogs()} disabled={auditLoading}><RefreshCw size={15}/> {auditLoading?"Atualizando...":"Atualizar histórico"}</button></div>
+        {active==="Auditoria" && canViewAudit && <>
+          <div className="pageHeading"><div><p className="eyebrow">CONTROLE E RASTREABILIDADE</p><h1>Auditoria</h1><p className="sub">Consulte as ações realizadas nos módulos operacionais e administrativos.</p></div><button className="secondary" type="button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditLoading}><RefreshCw size={15}/> {auditLoading?"Atualizando...":"Atualizar histórico"}</button></div>
           <style>{`
             .auditFilterCard{padding:22px 24px;margin-bottom:18px;border:1px solid #e7e8ef;background:linear-gradient(135deg,#fff 0%,#fcfbff 100%);box-shadow:0 5px 18px rgba(31,24,55,.035)}
             .auditFilterTop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
