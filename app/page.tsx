@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { supabase, inviteState } from "@/lib/supabase";
 import { canOpenSettings, currentProfile } from "@/lib/settingsAccess";
+import { byOwner, emptyMetrics, summarize } from "@/lib/demandMetrics";
+import DemandSummary from "@/components/shared/DemandSummary";
 import MainLayout from "@/components/layout/MainLayout";
 import Pagination from "@/components/shared/Pagination";
 import Stat from "@/components/shared/Stat";
@@ -907,27 +909,10 @@ export default function Home() {
     });
   },[tasks,dashboardPeriod,dashboardDateRange,dashboardDateMode]);
   const dashboardDateLabel = dashboardDateMode === "created" ? "data de abertura" : dashboardDateMode === "due" ? "data do prazo" : "data de conclusão";
-  const late = tasks.filter(t => t.status!=="Concluída" && t.status!=="Cancelada" && t.due && new Date(t.due+"T23:59:00") < new Date()).length;
-  const done = tasks.filter(t=>t.status==="Concluída").length;
-  const inProgress = tasks.filter(t=>t.status==="Em execução"||t.status==="Em análise"||t.status==="Aguardando aprovação").length;
+  const todayKey = (() => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })();
   const areaNames = areas.length ? areas.map(a=>a.name) : defaultAreas;
-  const dashboardLate = dashboardTasks.filter(t => t.status!=="Concluída" && t.status!=="Cancelada" && t.due && new Date(t.due+"T23:59:00") < new Date()).length;
-  const dashboardDone = dashboardTasks.filter(t=>t.status==="Concluída").length;
-  const dashboardInProgress = dashboardTasks.filter(t=>t.status==="Em execução"||t.status==="Em análise"||t.status==="Aguardando aprovação").length;
-  const requestsByOwner = useMemo(() => {
-    const grouped = new Map<string,{id:string;name:string;total:number;inProgress:number;done:number;late:number;cancelled:number}>();
-    dashboardTasks.forEach(task => task.areaAssignments.forEach(assignment => {
-      if (!assignment.ownerId) return;
-      const current = grouped.get(assignment.ownerId) || {id:assignment.ownerId,name:assignment.owner,total:0,inProgress:0,done:0,late:0,cancelled:0};
-      current.total += 1;
-      if (assignment.status === "Em análise" || assignment.status === "Aguardando aprovação" || assignment.status === "Em execução") current.inProgress += 1;
-      if (assignment.status === "Concluída") current.done += 1;
-      if (assignment.status === "Cancelada") current.cancelled += 1;
-      if (assignment.status !== "Concluída" && assignment.status !== "Cancelada" && task.due && new Date(task.due+"T23:59:00") < new Date()) current.late += 1;
-      grouped.set(assignment.ownerId,current);
-    }));
-    return [...grouped.values()].sort((a,b)=>b.total-a.total || a.name.localeCompare(b.name,"pt-BR"));
-  },[dashboardTasks]);
+  const dashboardMetrics = summarize(dashboardTasks, todayKey);
+  const requestsByOwner = useMemo(() => byOwner(dashboardTasks, todayKey), [dashboardTasks, todayKey]);
   const reportDateRange = useMemo(() => {
     const now = new Date();
     const localDate = (date:Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
@@ -948,24 +933,14 @@ export default function Home() {
     const rawDate = reportDateMode === "created" ? task.created : reportDateMode === "due" ? task.due : task.completedAt?.slice(0,10) || "";
     return !!rawDate && rawDate >= start && rawDate <= end;
   }),[tasks,reportAreaFilter,reportOwnerFilter,reportStatusFilter,reportPeriod,reportDateRange,reportDateMode]);
-  const reportToday = (() => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })();
-  const reportReceived = reportTasks.filter(t=>t.status==="Recebida").length;
-  const reportAnalysis = reportTasks.filter(t=>t.status==="Em análise").length;
-  const reportAwaitingApproval = reportTasks.filter(t=>t.status==="Aguardando aprovação").length;
-  const reportExecuting = reportTasks.filter(t=>t.status==="Em execução").length;
-  const reportDone = reportTasks.filter(t=>t.status==="Concluída").length;
-  const reportLate = reportTasks.filter(t=>t.status!=="Concluída"&&t.status!=="Cancelada"&&t.due&&t.due<reportToday).length;
-  const reportOpenBase = reportTasks.filter(t=>t.status!=="Concluída"&&t.status!=="Cancelada").length;
+  const reportMetrics = summarize(reportTasks, todayKey);
+  const {done: reportDone, late: reportLate, cancelled: reportCancelled} = reportMetrics;
+  const reportOpenBase = reportMetrics.total - reportDone - reportCancelled;
   const reportOverdueRate = reportOpenBase ? Math.round(reportLate/reportOpenBase*100) : 0;
-  const reportCancelled = reportTasks.filter(t=>t.status==="Cancelada").length;
-  const reportCompletionBase = reportTasks.filter(t=>t.status!=="Cancelada").length;
+  const reportCompletionBase = reportMetrics.total - reportCancelled;
   const reportCompletionRate = reportCompletionBase ? Math.round(reportDone/reportCompletionBase*100) : 0;
   const reportByArea = areaNames.map(name=>({name,total:reportTasks.filter(t=>t.areaAssignments.some(a=>a.area===name)).length})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);
-  const reportByOwner = (() => {
-    const grouped = new Map<string,{id:string;name:string;total:number;done:number;inProgress:number;late:number}>();
-    reportTasks.forEach(task=>task.areaAssignments.forEach(assignment=>{const key=assignment.ownerId||"unassigned";const item=grouped.get(key)||{id:key,name:assignment.ownerId?assignment.owner:"Sem responsável",total:0,done:0,inProgress:0,late:0};item.total++;if(assignment.status==="Concluída")item.done++;if(assignment.status==="Em execução"||assignment.status==="Em análise"||assignment.status==="Aguardando aprovação")item.inProgress++;if(assignment.status!=="Concluída"&&assignment.status!=="Cancelada"&&task.due&&new Date(task.due+"T23:59:00")<new Date())item.late++;grouped.set(key,item);}));
-    return [...grouped.values()].sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,"pt-BR"));
-  })();
+  const reportByOwner = byOwner(reportTasks, todayKey, true);
   const reportDateLabel = reportDateMode==="created"?"data de abertura":reportDateMode==="completed"?"data de conclusão":"data do prazo";
   const exportReports = () => {
     const csvCell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -984,23 +959,25 @@ export default function Home() {
       ["INDICADORES"],
       ["Indicador","Quantidade / percentual"],
       ["Total de demandas",String(reportTasks.length)],
-      ["Recebidas",String(reportReceived)],
-      ["Em análise",String(reportAnalysis)],
-      ["Aguardando aprovação",String(reportAwaitingApproval)],
-      ["Em execução",String(reportExecuting)],
+      ["Recebidas",String(reportMetrics.received)],
+      ["Em andamento",String(reportMetrics.inProgress)],
       ["Concluídas",String(reportDone)],
-      ["Canceladas",String(reportCancelled)],
       ["Atrasadas",String(reportLate)],
+      ["Canceladas",String(reportCancelled)],
       ["Taxa de conclusão",reportCompletionRate+"%"],
       ["Taxa de atraso",reportOverdueRate+"%"],
+      [],
+      ["DISTRIBUIÇÃO POR STATUS ORIGINAL (INCLUI ATRASADAS)"],
+      ...["Recebida","Em análise","Aguardando aprovação","Em execução","Concluída","Cancelada"]
+        .map(status=>[status,String(reportTasks.filter(t=>t.status===status).length)]),
       [],
       ["DISTRIBUIÇÃO POR ÁREA"],
       ["Área","Demandas"],
       ...reportByArea.map(item=>[item.name,String(item.total)]),
       [],
       ["DESEMPENHO DA EQUIPE"],
-      ["Responsável","Total","Concluídas","Em andamento","Atrasadas"],
-      ...reportByOwner.map(person=>[person.name,String(person.total),String(person.done),String(person.inProgress),String(person.late)]),
+      ["Responsável","Total","Recebidas","Em andamento","Concluídas","Atrasadas","Canceladas"],
+      ...reportByOwner.map(p=>[p.name,String(p.total),String(p.received),String(p.inProgress),String(p.done),String(p.late),String(p.cancelled)]),
       [],
       ["DETALHAMENTO DAS DEMANDAS"],
       ["Protocolo","Demanda","Área responsável","Responsável da área","Status da área","Solicitante","Prioridade","Status geral","Data de abertura","Prazo","Data de conclusão"],
@@ -1014,7 +991,7 @@ export default function Home() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `relatorio-gerencial-${reportToday}.csv`;
+    link.download = `relatorio-gerencial-${todayKey}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1046,9 +1023,9 @@ export default function Home() {
   const selectedMemberAssignments = useMemo(() => selectedMember ? tasks.flatMap(task=>task.areaAssignments.filter(a=>a.ownerId===selectedMember.id).map(assignment=>({task,assignment}))) : [], [tasks, selectedMember]);
   const selectedMemberTasks = useMemo(() => [...new Map(selectedMemberAssignments.map(item=>[item.task.id,item.task])).values()], [selectedMemberAssignments]);
   const visibleMemberTasks = useMemo(() => memberTaskStatus === "Todas" ? selectedMemberTasks : [...new Map(selectedMemberAssignments.filter(item=>item.assignment.status===memberTaskStatus).map(item=>[item.task.id,item.task])).values()], [selectedMemberTasks, selectedMemberAssignments, memberTaskStatus]);
-  const memberTasksLate = selectedMemberAssignments.filter(({task,assignment}) => assignment.status !== "Concluída" && assignment.status !== "Cancelada" && task.due && new Date(task.due + "T23:59:00") < new Date()).length;
-  const memberTasksInProgress = selectedMemberAssignments.filter(({assignment}) => assignment.status === "Em execução" || assignment.status === "Em análise" || assignment.status === "Aguardando aprovação").length;
-  const memberTasksDone = selectedMemberAssignments.filter(({assignment}) => assignment.status === "Concluída").length;
+  const memberMetrics = selectedMember
+    ? byOwner(selectedMemberTasks, todayKey).find(row => row.id === selectedMember.id) ?? emptyMetrics()
+    : emptyMetrics();
   const filteredMaterials = useMemo(() => stockMaterials.filter(m =>
     [m.name,m.sku || "",m.description || ""].join(" ").toLowerCase().includes(stockSearch.toLowerCase())
   ),[stockMaterials,stockSearch]);
@@ -2181,12 +2158,7 @@ export default function Home() {
         {memberMessage&&<div className="errorBox" style={{marginTop:14}}>{memberMessage}</div>}<div className="modalActions">{!memberEditing?<><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button><button className="primary" onClick={()=>{setMemberMessage("");setMemberEditing(true)}}><Users size={15}/> Editar cadastro</button></>:<><button className="secondary" onClick={()=>{setMemberForm({full_name:selectedMember.full_name,role:selectedMember.role,area_ids:selectedMember.area_ids||[],active:selectedMember.active,stock_manager:selectedMember.stock_manager===true,settings_access:selectedMember.settings_access===true});setMemberEditing(false);setMemberConfirmOpen(false);setMemberMessage("");}}>Cancelar edição</button><button className="primary" onClick={()=>setMemberConfirmOpen(true)} disabled={memberSaving||!memberForm.full_name.trim()}>Revisar alterações</button></>}</div>{memberConfirmOpen&&<div style={{marginTop:16,padding:16,border:"1px solid #d9c5f0",background:"#fbf8ff",borderRadius:12}}><b style={{color:"#54218a"}}>Confirmar alterações do colaborador?</b><p style={{margin:"7px 0 12px",fontSize:13,color:"#5f5b6b"}}>Confira os dados antes de salvar. Nenhuma alteração será aplicada até sua confirmação.</p><div style={{display:"grid",gap:6,marginBottom:14,fontSize:13,color:"#454253"}}>{memberForm.full_name!==selectedMember.full_name&&<div><b>Nome:</b> {selectedMember.full_name} → {memberForm.full_name}</div>}{memberForm.role!==selectedMember.role&&<div><b>Perfil:</b> {selectedMember.role} → {memberForm.role}</div>}{memberForm.active!==selectedMember.active&&<div><b>Situação:</b> {selectedMember.active?"Ativo":"Inativo"} → {memberForm.active?"Ativo":"Inativo"}</div>}{JSON.stringify([...memberForm.area_ids].sort())!==JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<div><b>Áreas vinculadas:</b> {areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"} → {areas.filter(a=>memberForm.area_ids.includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"}</div>}{memberForm.stock_manager!==(selectedMember.stock_manager===true)&&<div><b>Permissão de estoque:</b> {selectedMember.stock_manager?"Habilitada":"Desabilitada"} → {memberForm.stock_manager?"Habilitada":"Desabilitada"}</div>}{memberForm.settings_access!==(selectedMember.settings_access===true)&&<div>Acesso a Configurações → {memberForm.settings_access?"Permitido":"Removido"}</div>}{memberForm.settings_access===(selectedMember.settings_access===true)&&memberForm.full_name===selectedMember.full_name&&memberForm.role===selectedMember.role&&memberForm.active===selectedMember.active&&memberForm.stock_manager===(selectedMember.stock_manager===true)&&JSON.stringify([...memberForm.area_ids].sort())===JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<span>Nenhuma alteração foi realizada.</span>}</div><div className="modalActions" style={{marginTop:0}}><button className="secondary" onClick={()=>setMemberConfirmOpen(false)} disabled={memberSaving}>Voltar e revisar</button><button className="primary" onClick={()=>void saveMember()} disabled={memberSaving||!memberForm.full_name.trim()}>{memberSaving?"Salvando...":"Confirmar e salvar"}</button></div></div>}</>:<><div className="detailGrid"><div><small>Nome completo</small><b>{selectedMember.full_name}</b></div><div><small>E-mail</small><b>{selectedMember.email||"Não informado"}</b></div><div><small>Perfil de acesso</small><b>{selectedMember.role==="admin"?"Administrador":selectedMember.role==="gestor"?"Gestor":"Colaborador"}</b></div><div><small>Situação</small><b>{selectedMember.active?"Ativo":"Inativo"}</b></div><div><small>Áreas vinculadas</small><b>{(selectedMember.area_ids||[]).length ? areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(" · ") : "Não definidas"}</b></div><div><small>Permissão de estoque</small><b>{selectedMember.role==="admin"?"Acesso automático":selectedMember.stock_manager?"Gerencia estoque":"Sem permissão"}</b></div></div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button></div></>}
       <div className="panel" style={{marginTop:22}}>
         <div className="panelHead"><div><h3>Demandas atribuídas</h3><p>Acompanhamento das atividades sob responsabilidade de {selectedMember.full_name}.</p></div><span className="muted">{selectedMemberTasks.length} demanda(s)</span></div>
-        <div className="stats" style={{gridTemplateColumns:"repeat(4,minmax(0,1fr))",marginBottom:18}}>
-          <Stat icon={<ClipboardList/>} label="Total" value={selectedMemberTasks.length} tone="blue"/>
-          <Stat icon={<Activity/>} label="Áreas em andamento" value={memberTasksInProgress} tone="violet"/>
-          <Stat icon={<CheckCircle2/>} label="Áreas concluídas" value={memberTasksDone} tone="green"/>
-          <Stat icon={<AlertTriangle/>} label="Áreas atrasadas" value={memberTasksLate} tone="red"/>
-        </div>
+        <DemandSummary metrics={memberMetrics} />
         <div className="toolbar" style={{alignItems:"end",gap:18,flexWrap:"wrap"}}><div><b>Lista de demandas</b><p className="muted">Clique em uma demanda para abrir os detalhes e supervisionar o andamento.</p></div><div style={{width:"min(240px,100%)"}}><label className="scheduleFieldLabel" htmlFor="member-task-status">Filtrar por status</label><select id="member-task-status" className="scheduleSelect" value={memberTaskStatus} onChange={e=>setMemberTaskStatus(e.target.value)}><option value="Todas">Todos os status</option>{(["Recebida","Em análise","Aguardando aprovação","Em execução","Concluída","Cancelada"] as Status[]).map(status=><option key={status} value={status}>{status}</option>)}</select></div></div>
         <div style={{maxHeight:"48vh",overflowY:"auto",width:"100%"}}><TaskTable tasks={pageItems("memberTasks",visibleMemberTasks)} onSelect={task=>{setSelectedMember(null);setSelected(task)}} unreadCounts={unreadCounts}/><Pagination {...paginationProps("memberTasks",visibleMemberTasks.length)}/></div>
       </div>
@@ -2410,9 +2382,7 @@ export default function Home() {
           setDashboardEnd={setDashboardEnd}
           dashboardDateLabel={dashboardDateLabel}
           dashboardTasks={dashboardTasks}
-          dashboardInProgress={dashboardInProgress}
-          dashboardDone={dashboardDone}
-          dashboardLate={dashboardLate}
+          dashboardMetrics={dashboardMetrics}
           areaNames={areaNames}
           requestsByOwner={requestsByOwner}
           dashboardOwnerItems={pageItems("dashboardOwners",requestsByOwner)}
@@ -2589,13 +2559,7 @@ export default function Home() {
   tasks={tasks}
   reportDateLabel={reportDateLabel}
   reportTasks={reportTasks}
-  reportReceived={reportReceived}
-  reportAnalysis={reportAnalysis}
-  reportAwaitingApproval={reportAwaitingApproval}
-  reportExecuting={reportExecuting}
-  reportDone={reportDone}
-  reportCancelled={reportCancelled}
-  reportLate={reportLate}
+  reportMetrics={reportMetrics}
   reportOpenBase={reportOpenBase}
   reportCompletionBase={reportCompletionBase}
   reportCompletionRate={reportCompletionRate}

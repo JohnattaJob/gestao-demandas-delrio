@@ -1,31 +1,19 @@
 "use client";
 
 import {
-  Activity,
-  AlertTriangle,
   ArrowUpRight,
   CalendarDays,
-  CheckCircle2,
-  ClipboardList,
   Plus,
 } from "lucide-react";
 
 import Pagination from "@/components/shared/Pagination";
-import Stat from "@/components/shared/Stat";
+import DemandSummary from "@/components/shared/DemandSummary";
+import type { DemandMetrics, OwnerMetrics } from "@/lib/demandMetrics";
 import TaskTable from "@/components/shared/TaskTable";
 import type { Task } from "@/types";
 
 type DashboardDateMode = "created" | "completed" | "due";
 
-type DashboardOwner = {
-  id: string;
-  name: string;
-  total: number;
-  inProgress: number;
-  done: number;
-  late: number;
-  cancelled: number;
-};
 
 type DashboardPagination = {
   page: number;
@@ -47,12 +35,10 @@ type DashboardProps = {
   setDashboardEnd: (value: string) => void;
   dashboardDateLabel: string;
   dashboardTasks: Task[];
-  dashboardInProgress: number;
-  dashboardDone: number;
-  dashboardLate: number;
+  dashboardMetrics: DemandMetrics;
   areaNames: string[];
-  requestsByOwner: DashboardOwner[];
-  dashboardOwnerItems: DashboardOwner[];
+  requestsByOwner: OwnerMetrics[];
+  dashboardOwnerItems: OwnerMetrics[];
   dashboardOwnersPagination: DashboardPagination;
   unreadCounts: Record<string, number>;
   onNewRequest: () => void;
@@ -71,9 +57,7 @@ export default function Dashboard({
   setDashboardEnd,
   dashboardDateLabel,
   dashboardTasks,
-  dashboardInProgress,
-  dashboardDone,
-  dashboardLate,
+  dashboardMetrics,
   areaNames,
   requestsByOwner,
   dashboardOwnerItems,
@@ -232,12 +216,7 @@ export default function Dashboard({
         </div>
       </section>
 
-      <div className="stats">
-        <Stat icon={<ClipboardList />} label="Total de demandas" value={dashboardTasks.length} tone="blue" />
-        <Stat icon={<Activity />} label="Em andamento" value={dashboardInProgress} tone="violet" />
-        <Stat icon={<CheckCircle2 />} label="Concluídas" value={dashboardDone} tone="green" />
-        <Stat icon={<AlertTriangle />} label="Atrasadas" value={dashboardLate} tone="red" />
-      </div>
+      <DemandSummary metrics={dashboardMetrics} />
 
       <div className="gridMain">
         <div className="panel">
@@ -295,7 +274,7 @@ export default function Dashboard({
         <div className="panelHead">
           <div>
             <h3>Demandas por colaborador</h3>
-            <p>Distribuição das demandas por responsável pela execução</p>
+            <p>Cada demanda conta uma vez por colaborador. As abertas com prazo vencido aparecem só em Atrasadas.</p>
           </div>
           <span className="muted">{requestsByOwner.length} colaborador(es)</span>
         </div>
@@ -317,6 +296,12 @@ export default function Dashboard({
                 .toUpperCase() || "CO";
 
               const metrics = [
+                {
+                  label: "Recebidas",
+                  value: person.received,
+                  color: "#2165b4",
+                  background: "#edf5ff"
+                },
                 {
                   label: "Em andamento",
                   value: person.inProgress,
