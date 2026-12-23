@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import {
   ChevronRight,
-  UserRound,
+  Rows3,
+  LayoutList,
+  Flag,
   AlertTriangle,
   CalendarDays,
   Clock3,
@@ -78,6 +81,7 @@ export default function Cronograma({
   paginationProps,
   onSelectTask
 }: Props) {
+  const [compact, setCompact] = useState(false);
   return (
     <>
       <div className="pageHeading"><div><p className="eyebrow">PLANEJAMENTO</p><h1>Cronograma da equipe</h1><p className="sub">Acompanhe prazos, responsáveis e andamento das entregas.</p></div></div>
@@ -120,22 +124,36 @@ export default function Cronograma({
                   </div>
                   <div className="scheduleFilterBottom"><span className="scheduleFilterSummary"><CalendarDays size={14}/> Visualização: <strong>{schedulePeriod==="all"?"Todos os prazos":schedulePeriod==="7"?"Próximos 7 dias":schedulePeriod==="30"?"Próximos 30 dias":schedulePeriod==="overdue"?"Somente atrasadas":`Personalizado${scheduleStartDate||scheduleEndDate?` · ${scheduleStartDate?new Date(scheduleStartDate+"T12:00:00").toLocaleDateString("pt-BR"):"início livre"} até ${scheduleEndDate?new Date(scheduleEndDate+"T12:00:00").toLocaleDateString("pt-BR"):"sem limite"}`:" · informe as datas"}`}</strong></span><span className="scheduleFilterSummary">{scheduleTasks.length} resultado(s)</span></div>
                 </section>
-      <section className="panel deliveryAgenda" aria-label="Agenda de entregas">
+      <section className="panel deliveryAgenda" aria-label="Agenda de entregas" data-compact={compact}>
         <div className="panelHead">
-          <div>
-            <h3>Agenda de entregas</h3>
-            <p>Entregas por data de vencimento. Selecione uma demanda para ver os detalhes.</p>
+          <div className="deliveryHeading">
+            <span className="scheduleFilterIcon"><CalendarDays size={19} aria-hidden="true"/></span>
+            <div>
+              <h3>Agenda de entregas</h3>
+              <p>Selecione uma demanda para ver os detalhes.</p>
+            </div>
+          </div>
+          <div className="deliveryViews" role="group" aria-label="Visualização da agenda">
+            <button type="button" aria-pressed={!compact} onClick={() => setCompact(false)}>
+              <LayoutList size={15} aria-hidden="true"/>Detalhada
+            </button>
+            <button type="button" aria-pressed={compact} onClick={() => setCompact(true)}>
+              <Rows3 size={15} aria-hidden="true"/>Compacta
+            </button>
           </div>
         </div>
+        {scheduleTasks.length > 0 && <div className="deliveryColumns" aria-hidden="true">
+          <span>Data</span><span>Demanda</span><span>Responsável e área</span><span>Prazo</span><span>Status</span>
+        </div>}
         {groupDeliveries(pageItems("schedule", scheduleTasks)).map(([due, tasks]) => {
           const date = due ? new Date(due + "T12:00:00") : null;
           return (
             <section key={due} className="deliveryDay">
               <h4 className="deliveryDate">
                 {date ? <time dateTime={due}>
-                  <span>{date.toLocaleDateString("pt-BR", { weekday: "long" })}</span>
-                  <strong>{date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(" de ", " ").replace(".", "")}</strong>
-                  <span>{date.getFullYear()}</span>
+                  <strong>{due.slice(8, 10)}</strong>
+                  <span>{date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")} {date.getFullYear()}</span>
+                  <small>{date.toLocaleDateString("pt-BR", { weekday: "long" })}</small>
                 </time> : <span>Sem prazo</span>}
               </h4>
               <div className="deliveryRows">
@@ -144,20 +162,30 @@ export default function Cronograma({
                   return (
                     <button type="button" key={task.id} className="deliveryRow"
                       data-tone={deadline?.tone} onClick={() => onSelectTask(task)}>
-                      <span className="deliveryTitle"><small>#{task.protocol}</small>{task.title}</span>
+                      <span className="deliveryTitle">
+                        <span className="deliveryMeta">
+                          <b>#{task.protocol}</b>
+                          <span data-priority={task.priority}><Flag size={12} aria-hidden="true"/>Prioridade {task.priority.toLowerCase()}</span>
+                        </span>
+                        {task.title}
+                      </span>
                       <span className="deliveryTeams">
                         {deliveryTeams(task).map(team => (
                           <span className="deliveryTeam" key={team.id}>
-                            <UserRound size={15} aria-hidden="true"/>
+                            <span className="deliveryAvatar" aria-hidden="true">
+                              {team.id ? team.owner.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() : "—"}
+                            </span>
                             <span>{team.owner}<small>{team.areas}</small></span>
                           </span>
                         ))}
                       </span>
-                      <span className="deliveryState">
-                        {deadline && <span className="deliveryDeadline">
+                      <span className="deliveryTiming">
+                        {deadline ? <span className="deliveryDeadline">
                           {deadline.tone === "late" ? <AlertTriangle size={14} aria-hidden="true"/> : <Clock3 size={14} aria-hidden="true"/>}
                           {deadline.text}
-                        </span>}
+                        </span> : <span aria-hidden="true">—</span>}
+                      </span>
+                      <span className="deliveryState">
                         <StatusBadge status={task.status}/>
                       </span>
                       <ChevronRight className="deliveryArrow" size={16} aria-hidden="true"/>
