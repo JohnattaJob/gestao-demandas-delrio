@@ -1,0 +1,75 @@
+.deliveryAgenda { container-type: inline-size; }
+.deliveryAgenda .panelHead p { font-size: 12px; color: #686476; }
+.deliveryDay {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 0;
+}
+.deliveryDate {
+  margin: 0;
+  padding: 12px 6px;
+  align-self: start;
+  border-radius: 12px;
+  background: #f6f1fc;
+  text-align: center;
+  font: 700 12px/1.5 Lato, sans-serif;
+  color: #674393;
+}
+.deliveryDate time { display: grid; }
+.deliveryDate span:first-child::first-letter { text-transform: uppercase; }
+.deliveryDate strong { font-size: 21px; color: var(--purple); }
+.deliveryRows {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  align-self: start;
+}
+.deliveryRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(245px, auto) 16px;
+  gap: 16px;
+  align-items: center;
+  padding: 17px 16px;
+  border: 0;
+  background: white;
+  color: var(--ink);
+  text-align: left;
+  font: 400 13px/1.45 Lato, sans-serif;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.deliveryRow + .deliveryRow { border-top: 1px solid var(--line); }
+.deliveryTitle { font-size: 14px; font-weight: 700; }
+.deliveryTitle small { display: block; font-size: 11px; color: var(--purple); }
+.deliveryTeams { display: grid; gap: 8px; min-width: 0; }
+.deliveryTeam { display: flex; align-items: flex-start; gap: 7px; }
+.deliveryTeam svg { flex: none; margin-top: 2px; color: #88799c; }
+.deliveryTeam small { display: block; color: #686476; font-size: 12px; }
+.deliveryState { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.deliveryState .status { font-size: 11px; padding: 5px 10px; }
+.deliveryDeadline { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: #625d70; }
+.deliveryRow[data-tone="late"] { box-shadow: inset 3px 0 #e56a60; }
+.deliveryRow[data-tone="late"] .deliveryDeadline { color: #b6342c; font-weight: 700; }
+.deliveryRow[data-tone="today"] .deliveryDeadline { color: #975000; font-weight: 700; }
+.deliveryArrow { color: #948ca0; }
+.deliveryRow:hover, .deliveryRow:focus-visible { background: #faf7ff; }
+.deliveryRow:focus-visible { outline: 2px solid var(--purple); outline-offset: -3px; }
+.deliveryRow:hover :is(.deliveryTitle, .deliveryArrow) { color: var(--purple); }
+
+@container (max-width: 880px) {
+  .deliveryDay { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .deliveryDate { text-align: left; padding: 7px 12px; }
+  .deliveryDate time { display: flex; gap: 8px; align-items: baseline; }
+  .deliveryDate strong { font-size: 16px; }
+  .deliveryRow { grid-template-columns: 1fr 1fr auto 16px; gap: 10px; }
+  .deliveryState { flex-direction: column; align-items: flex-end; }
+}
+@container (max-width: 600px) {
+  .deliveryRow { grid-template-columns: minmax(0, 1fr) 16px; padding: 14px; }
+  .deliveryArrow { grid-area: 1 / 2; }
+  .deliveryTeams, .deliveryState { grid-column: 1 / -1; }
+  .deliveryState { flex-direction: row; justify-content: flex-start; align-items: center; }
+  .deliveryTitle small { display: inline; margin-right: 6px; }
+}

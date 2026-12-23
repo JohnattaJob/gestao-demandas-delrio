@@ -1,12 +1,16 @@
 "use client";
 
 import {
+  ChevronRight,
+  UserRound,
   AlertTriangle,
   CalendarDays,
   Clock3,
   ClipboardList
 } from "lucide-react";
 
+import { deliveryDeadline, deliveryTeams, groupDeliveries } from "../agenda";
+import "./agenda.css";
 import Pagination from "@/components/shared/Pagination";
 import Stat from "@/components/shared/Stat";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -116,9 +120,57 @@ export default function Cronograma({
                   </div>
                   <div className="scheduleFilterBottom"><span className="scheduleFilterSummary"><CalendarDays size={14}/> Visualização: <strong>{schedulePeriod==="all"?"Todos os prazos":schedulePeriod==="7"?"Próximos 7 dias":schedulePeriod==="30"?"Próximos 30 dias":schedulePeriod==="overdue"?"Somente atrasadas":`Personalizado${scheduleStartDate||scheduleEndDate?` · ${scheduleStartDate?new Date(scheduleStartDate+"T12:00:00").toLocaleDateString("pt-BR"):"início livre"} até ${scheduleEndDate?new Date(scheduleEndDate+"T12:00:00").toLocaleDateString("pt-BR"):"sem limite"}`:" · informe as datas"}`}</strong></span><span className="scheduleFilterSummary">{scheduleTasks.length} resultado(s)</span></div>
                 </section>
-                <div className="panel"><div className="panelHead"><div><h3>Agenda de entregas</h3><p>Ordenada pelo prazo mais próximo. Selecione uma demanda para abrir seus detalhes.</p></div></div>
-                  <div className="timeline">{pageItems("schedule",scheduleTasks).map(t=><button className="timelineItem" key={t.id} onClick={()=>onSelectTask(t)}><div className="dateBlock"><b>{t.due?.slice(8,10)||"—"}</b><small>{t.due?new Date(t.due+"T12:00:00").toLocaleDateString("pt-BR",{month:"short"}):"Sem prazo"}</small></div><div className="timelineInfo"><b>{t.title}</b><small>{t.owner} · {t.area} · #{t.protocol}</small></div><div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>{t.status!=="Concluída"&&t.status!=="Cancelada"&&t.due&&t.due<scheduleToday&&<span className="status red">Atrasada</span>}<StatusBadge status={t.status}/></div></button>)}{!scheduleTasks.length&&<div className="emptyTable">Nenhuma demanda encontrada com os filtros selecionados.</div>}</div><Pagination {...paginationProps("schedule",scheduleTasks.length)}/>
-                </div>
+      <section className="panel deliveryAgenda" aria-label="Agenda de entregas">
+        <div className="panelHead">
+          <div>
+            <h3>Agenda de entregas</h3>
+            <p>Entregas por data de vencimento. Selecione uma demanda para ver os detalhes.</p>
+          </div>
+        </div>
+        {groupDeliveries(pageItems("schedule", scheduleTasks)).map(([due, tasks]) => {
+          const date = due ? new Date(due + "T12:00:00") : null;
+          return (
+            <section key={due} className="deliveryDay">
+              <h4 className="deliveryDate">
+                {date ? <time dateTime={due}>
+                  <span>{date.toLocaleDateString("pt-BR", { weekday: "long" })}</span>
+                  <strong>{date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(" de ", " ").replace(".", "")}</strong>
+                  <span>{date.getFullYear()}</span>
+                </time> : <span>Sem prazo</span>}
+              </h4>
+              <div className="deliveryRows">
+                {tasks.map(task => {
+                  const deadline = deliveryDeadline(task, scheduleToday);
+                  return (
+                    <button type="button" key={task.id} className="deliveryRow"
+                      data-tone={deadline?.tone} onClick={() => onSelectTask(task)}>
+                      <span className="deliveryTitle"><small>#{task.protocol}</small>{task.title}</span>
+                      <span className="deliveryTeams">
+                        {deliveryTeams(task).map(team => (
+                          <span className="deliveryTeam" key={team.id}>
+                            <UserRound size={15} aria-hidden="true"/>
+                            <span>{team.owner}<small>{team.areas}</small></span>
+                          </span>
+                        ))}
+                      </span>
+                      <span className="deliveryState">
+                        {deadline && <span className="deliveryDeadline">
+                          {deadline.tone === "late" ? <AlertTriangle size={14} aria-hidden="true"/> : <Clock3 size={14} aria-hidden="true"/>}
+                          {deadline.text}
+                        </span>}
+                        <StatusBadge status={task.status}/>
+                      </span>
+                      <ChevronRight className="deliveryArrow" size={16} aria-hidden="true"/>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+        {!scheduleTasks.length && <div className="emptyTable">Nenhuma demanda encontrada com os filtros selecionados.</div>}
+        <Pagination {...paginationProps("schedule", scheduleTasks.length)}/>
+      </section>
     </>
   );
 }
