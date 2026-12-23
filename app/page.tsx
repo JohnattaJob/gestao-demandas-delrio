@@ -224,6 +224,7 @@ export default function Home() {
   const [orderDraftItems,setOrderDraftItems] = useState<{material_id:string;quantity:string}[]>([{material_id:"",quantity:"1"}]);
   const [auditLogs,setAuditLogs] = useState<AuditLog[]>([]);
   const [auditLoading,setAuditLoading] = useState(false);
+  const [auditRefresh, setAuditRefresh] = useState(0);
   const [auditError,setAuditError] = useState("");
   const [auditSearch,setAuditSearch] = useState("");
   const [auditActorFilter,setAuditActorFilter] = useState("Todos");
@@ -724,7 +725,7 @@ export default function Home() {
       void loadAuditLogs(controller.signal);
       return () => controller.abort();
     }
-  }, [section, canViewAudit, loadAuditLogs]);
+  }, [section, canViewAudit, loadAuditLogs, auditRefresh]);
   useEffect(() => { setDeleteConfirm(false); setCompleteConfirm(false); setListPage("comments",1); }, [selected?.id]);
   useEffect(() => { setListPage("orderItems",1); setListPage("orderHistory",1); },[selectedMaterialOrder]);
   useEffect(() => { setListPage("memberTasks",1); },[selectedMember?.id]);
@@ -2612,7 +2613,7 @@ export default function Home() {
           onRefresh={async()=>{if(session?.user) await loadData(session.user)}}
         />}
         {active==="Auditoria" && canViewAudit && <>
-          <div className="pageHeading"><div><p className="eyebrow">CONTROLE E RASTREABILIDADE</p><h1>Auditoria</h1><p className="sub">Consulte as ações realizadas nos módulos operacionais e administrativos.</p></div><button className="secondary" type="button" onClick={()=>void loadAuditLogs()} disabled={auditLoading}><RefreshCw size={15}/> {auditLoading?"Atualizando...":"Atualizar histórico"}</button></div>
+          <div className="pageHeading"><div><p className="eyebrow">CONTROLE E RASTREABILIDADE</p><h1>Auditoria</h1><p className="sub">Consulte as ações realizadas nos módulos operacionais e administrativos.</p></div><button className="secondary" type="button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditLoading}><RefreshCw size={15}/> {auditLoading?"Atualizando...":"Atualizar histórico"}</button></div>
           <style>{`
             .auditFilterCard{padding:22px 24px;margin-bottom:18px;border:1px solid #e7e8ef;background:linear-gradient(135deg,#fff 0%,#fcfbff 100%);box-shadow:0 5px 18px rgba(31,24,55,.035)}
             .auditFilterTop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
