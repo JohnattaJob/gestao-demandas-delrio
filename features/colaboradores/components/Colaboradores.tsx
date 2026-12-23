@@ -15,7 +15,7 @@ type Props = {
 };
 
 export default function Colaboradores({
-  members,
+  members: profiles,
   areas,
   isAdmin,
   onRefresh,
@@ -23,13 +23,16 @@ export default function Colaboradores({
   pageItems,
   paginationProps,
 }: Props) {
+  // Filtrar antes da paginação sem alterar a lista administrativa.
+  const members = profiles.filter(profile => profile.active === true);
+
   return (
     <>
       <div className="pageHeading">
         <div>
           <p className="eyebrow">EQUIPE</p>
           <h1>Colaboradores</h1>
-          <p className="sub">Gerencie áreas, perfis e situação dos usuários cadastrados.</p>
+          <p className="sub">Consulte os colaboradores ativos e suas áreas de atuação.</p>
         </div>
         <button className="secondary" onClick={onRefresh}>
           <RefreshCw size={15} /> Atualizar lista
@@ -39,14 +42,14 @@ export default function Colaboradores({
       <div className="panel">
         <div className="panelHead">
           <div>
-            <h3>Equipe cadastrada</h3>
-            <p>{members.length} colaborador(es) cadastrado(s)</p>
+            <h3>Equipe ativa</h3>
+            <p>{members.length === 1 ? "1 colaborador ativo" : `${members.length} colaboradores ativos`}</p>
           </div>
         </div>
 
         {isAdmin && (
           <div className="notice">
-            Para convidar usuários e redefinir senhas, acesse Configurações → Gestão de colaboradores.
+            Para convidar usuários e redefinir senhas, acesse Configurações → Colaboradores.
           </div>
         )}
 
@@ -82,7 +85,7 @@ export default function Colaboradores({
 
           {!members.length && (
             <div className="emptyTable">
-              Nenhum colaborador visível para este perfil.
+              Nenhum colaborador ativo para exibir.
             </div>
           )}
         </div>
