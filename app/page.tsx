@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { assignmentKey, uniqueAssignments, formAssignments, changeOwner, changeStatus } from "@/lib/requestAssignments";
 import { createRecoveryGate } from "@/lib/passwordRecovery";
 import type { Session, User } from "@supabase/supabase-js";
 import {
@@ -118,7 +119,7 @@ export default function Home() {
   const [tasks,setTasks] = useState<Task[]>([]);
   const [members,setMembers] = useState<Profile[]>([]);
   const [formAreaIds,setFormAreaIds] = useState<string[]>([]);
-  const [formOwners,setFormOwners] = useState<Record<string,string>>({});
+  const [formOwners,setFormOwners] = useState<Record<string,string[]>>({});
   const [formMembersByArea,setFormMembersByArea] = useState<Record<string,AreaMember[]>>({});
   const [detailMembersByArea,setDetailMembersByArea] = useState<Record<string,AreaMember[]>>({});
   const [dataLoading,setDataLoading] = useState(false);
@@ -769,7 +770,8 @@ export default function Home() {
     const area=availableAreas.find(a=>a.id===id);
     if(!area || !detailDraft) return;
     if(previous && !window.confirm(`Substituir ${previous.area} por ${area.name}? A alteração será aplicada ao salvar.`)) return;
-    const old=detailDraft.original.areaAssignments.find(a=>a.areaId===id);
+    const previousLinks=detailDraft.original.areaAssignments.filter(a=>a.areaId===id);
+    const old=previousLinks.length===1?previousLinks[0]:undefined;
     const list=detailMembersByArea[id]||[];
     const member=list.length===1?list[0]:undefined;
     const next:AreaAssignment={
@@ -783,8 +785,8 @@ export default function Home() {
   function removeArea(row:AreaAssignment) {
     const rest=shownAreas.filter(a=>a!==row);
     if(!rest.length) return;
-    const note=row.isPrimary?` ${rest[0].area} será a nova área principal.`:"";
-    if(window.confirm(`Remover ${row.area} desta demanda?${note} A remoção só será aplicada ao salvar.`))
+    const note=row.isPrimary?` ${rest[0].owner||"O próximo responsável"} (${rest[0].area}) será a referência principal.`:"";
+    if(window.confirm(`Remover ${row.owner||"esta atribuição"} de ${row.area}?${note} A remoção só será aplicada ao salvar.`))
       stageAreas(row.isPrimary?rest.map((a,i)=>({...a,isPrimary:i===0})):rest);
   }
 
@@ -1197,18 +1199,20 @@ export default function Home() {
     const {data,error}=await supabase.rpc("get_area_members",{target_area:areaId});
     if(error){setDataError(error.message);return;}
     setFormMembersByArea(old=>({...old,[areaId]:(data||[]) as AreaMember[]}));
-    if((data||[]).length===1)setFormOwners(old=>({...old,[areaId]:(data as AreaMember[])[0].profile_id}));
+    if((data||[]).length===1)setFormOwners(old=>({...old,[areaId]:[(data as AreaMember[])[0].profile_id]}));
   }
 
   async function createTask() {
     if (!supabase || !profile || !form.title.trim() || !form.due || !formAreaIds.length) return;
     const missingArea=formAreaIds.find(id=>!(formMembersByArea[id]||[]).length);
     if(missingArea){setDataError(`A área ${areas.find(a=>a.id===missingArea)?.name||""} não possui responsáveis ativos.`);return;}
-    const ownerIds=formAreaIds.map(id=>formOwners[id]||((formMembersByArea[id]||[]).length===1?formMembersByArea[id][0].profile_id:""));
-    if(ownerIds.some(id=>!id)){setDataError("Selecione um responsável para cada área.");return;}
-    if(ownerIds.some((id,index)=>!(formMembersByArea[formAreaIds[index]]||[]).some(m=>m.profile_id===id))){setDataError("Há responsável que não pertence à área selecionada.");return;}
+    const pairs=formAssignments(formAreaIds,formOwners);
+    if(!uniqueAssignments(pairs)){setDataError("Selecione responsáveis distintos em cada área.");return;}
+    if(pairs.some(a=>!formMembersByArea[a.areaId]?.some(m=>m.profile_id===a.ownerId))){
+      setDataError("Há responsável que não pertence à área selecionada.");return;
+    }
     setSaving(true);setDataError("");
-    const {error}=await supabase.rpc("create_request_with_areas",{p_title:form.title.trim(),p_description:form.description.trim()||null,p_area_ids:formAreaIds,p_owner_ids:ownerIds,p_priority:priorityToDb[form.priority],p_due_date:form.due});
+    const {error}=await supabase.rpc("create_request_with_areas",{p_title:form.title.trim(),p_description:form.description.trim()||null,p_area_ids:pairs.map(a=>a.areaId),p_owner_ids:pairs.map(a=>a.ownerId),p_priority:priorityToDb[form.priority],p_due_date:form.due});
     if(error)setDataError(error.message);else{setShowNew(false);setForm({title:"",priority:"Média",due:"",description:""});setFormAreaIds([]);setFormOwners({});setFormMembersByArea({});if(session?.user)await loadData(session.user);}
     setSaving(false);
   }
@@ -1634,9 +1638,9 @@ export default function Home() {
     }
     const rows=detailDraft.areaAssignments;
     if(editingAreas && (!rows.length || rows.filter(a=>a.isPrimary).length!==1 ||
-       new Set(rows.map(a=>a.areaId)).size!==rows.length ||
+       !uniqueAssignments(rows) ||
        rows.some(a=>!detailMembersByArea[a.areaId]?.some(m=>m.profile_id===a.ownerId)))) {
-      setDataError("Escolha áreas distintas, uma área principal e um responsável ativo em cada área."); return;
+      setDataError("Selecione uma atribuição principal e responsáveis ativos distintos em cada área."); return;
     }
     const pack=(items:AreaAssignment[])=>items.map(a=>({
       area_id:a.areaId,owner_id:a.ownerId,status:statusToDb[a.status],is_primary:a.isPrimary
@@ -2125,26 +2129,36 @@ export default function Home() {
     {showNew&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNew(false)}}><div className="modal newRequestModal">
 <div className="modalHead"><div><h2>Nova demanda</h2><p>Selecione uma ou mais áreas e defina um responsável para cada uma.</p></div><button className="iconButton" onClick={()=>setShowNew(false)}><X/></button></div><div className="formGrid"><label className="full">Título da demanda<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Criar material para campanha"/></label><div className="full newRequestAreas" style={{padding:15,border:"1px solid #e7d8f7",borderRadius:14,background:"linear-gradient(135deg,#fcf8ff 0%,#ffffff 100%)",boxShadow:"inset 3px 0 0 #7a1bd8"}}>
   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:12,flexWrap:"wrap"}}>
-    <div><b style={{display:"flex",alignItems:"center",gap:8,color:"#54218a"}}><span style={{width:8,height:8,borderRadius:99,background:"#7a1bd8",boxShadow:"0 0 0 4px #f0e4ff"}}/>Áreas responsáveis</b><small style={{display:"block",marginTop:6,color:"#746582"}}>Adicione as áreas e defina um responsável para cada uma.</small></div>
+    <div><b style={{display:"flex",alignItems:"center",gap:8,color:"#54218a"}}><span style={{width:8,height:8,borderRadius:99,background:"#7a1bd8",boxShadow:"0 0 0 4px #f0e4ff"}}/>Áreas responsáveis</b><small style={{display:"block",marginTop:6,color:"#746582"}}>Escolha um ou mais responsáveis por área. Cada um terá seu próprio status.</small></div>
     <button type="button" className="secondary" onClick={()=>{const nextArea=areas.find(area=>!formAreaIds.includes(area.id));if(nextArea)void toggleFormArea(nextArea.id,true);}} disabled={formAreaIds.length>=areas.length} style={{whiteSpace:"nowrap",background:"#f3e9ff",border:"1px solid #dfc8f5",color:"#7020c5"}}><Plus size={15}/> Adicionar área</button>
   </div>
   <div style={{display:"grid",gap:10}}>
     {formAreaIds.map(areaId=>{
       const a=areas.find(x=>x.id===areaId);
       const list=formMembersByArea[areaId]||[];
+      const ids=formOwners[areaId]??[""];
+      const setIds=(values:string[])=>setFormOwners(old=>({...old,[areaId]:values}));
       return <div key={areaId} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr) 42px",alignItems:"start",gap:12,padding:14,border:"1px solid #dfcff0",borderLeft:"3px solid #a66bdd",borderRadius:12,background:"#fff"}}>
         <label style={{minWidth:0}}>Área responsável
           <select value={areaId} onChange={async e=>{const nextAreaId=e.target.value;if(nextAreaId&&nextAreaId!==areaId){await toggleFormArea(areaId,false);await toggleFormArea(nextAreaId,true);}}}>
             {areas.filter(area=>area.id===areaId||!formAreaIds.includes(area.id)).map(area=><option key={area.id} value={area.id}>{area.name}</option>)}
           </select>
         </label>
-        <label style={{minWidth:0}}>Responsável
-          <select value={formOwners[areaId]||""} disabled={list.length===1||list.length===0} onChange={e=>setFormOwners(old=>({...old,[areaId]:e.target.value}))}>
-            <option value="">{list.length===1?"Atribuído automaticamente":"Selecione um responsável"}</option>
-            {list.map(m=><option key={m.profile_id} value={m.profile_id}>{m.full_name}</option>)}
-          </select>
-          <small>{list.length===1?`Responsável definido automaticamente: ${list[0].full_name}.`:list.length?"Selecione um integrante ativo desta área.":"Carregando responsáveis..."}</small>
-        </label>
+        <div style={{display:"grid",gap:8,minWidth:0}}>
+          {ids.map((id,index)=><div key={index} style={{display:"flex",alignItems:"end",gap:6}}>
+            <label style={{flex:1,minWidth:0}}>Responsável {ids.length>1?index+1:""}
+              <select value={id} disabled={list.length<2} onChange={e=>setIds(ids.map((v,j)=>index===j?e.target.value:v))}>
+                <option value="">{!formMembersByArea[areaId]?"Carregando…":list.length?"Selecione um responsável":"Sem integrantes ativos"}</option>
+                {list.filter(m=>m.profile_id===id||!ids.includes(m.profile_id)).map(m=>
+                  <option key={m.profile_id} value={m.profile_id}>{m.full_name}</option>)}
+              </select>
+            </label>
+            {ids.length>1&&<button type="button" className="iconButton" aria-label={`Remover responsável ${index+1} de ${a?.name}`}
+              onClick={()=>setIds(ids.filter((_,j)=>j!==index))}><X size={16}/></button>}
+          </div>)}
+          {ids.length<list.length&&<button type="button" className="secondary" disabled={ids.includes("")}
+            onClick={()=>setIds([...ids,""])}><Plus size={15}/> Adicionar responsável</button>}
+        </div>
         <button type="button" className="iconButton" title={`Remover área ${a?.name||""}`} aria-label={`Remover área ${a?.name||""}`} onClick={()=>void toggleFormArea(areaId,false)} style={{width:42,height:42,border:"1px solid #e1e4ec",borderRadius:9,background:"#fff",alignSelf:"center"}}><X size={17}/></button>
       </div>;
     })}
@@ -2213,7 +2227,7 @@ export default function Home() {
       <section className="requestSummaryGrid">
         <div className="requestSummaryItem">
           <span className="requestSummaryIcon violet"><Layers size={19}/></span>
-          <div><small>Áreas responsáveis</small><strong>{shownAreas.map(a=>a.area).join(" · ")||selected.area}</strong></div>
+          <div><small>Áreas responsáveis</small><strong>{Array.from(new Set(shownAreas.map(a=>a.area))).join(" · ")||selected.area}</strong></div>
         </div>
         <div className="requestSummaryItem">
           <span className="requestSummaryIcon violet"><CalendarDays size={19}/></span>
@@ -2253,8 +2267,8 @@ export default function Home() {
       <section className="requestAreaSection">
         <div className="requestSectionHeading">
           <span className="requestSectionIcon"><Users size={20}/></span>
-          <div><h3>Acompanhamento por área</h3><p>Responsáveis e andamento de cada área envolvida</p></div>
-          <span className="requestAreaCount">{shownAreas.length} {shownAreas.length===1?"área":"áreas"}</span>
+          <div><h3>Acompanhamento por responsável</h3><p>Cada responsável atualiza sua parte na demanda.</p></div>
+          <span className="requestAreaCount">{shownAreas.length} {shownAreas.length===1?"atribuição":"atribuições"}</span>
         </div>
         {detailEditing && areaClosed && <p className="areaEditNote">Demanda encerrada. As áreas estão bloqueadas.</p>}
         {editingAreas && <div className="areaEditTools">
@@ -2264,23 +2278,27 @@ export default function Home() {
               {availableAreas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
-          <small>As alterações serão aplicadas ao salvar. Novas áreas iniciam como Recebida.</small>
+          <small>As alterações serão aplicadas ao salvar. Novas atribuições iniciam como Recebida.</small>
         </div>}
         <div className="requestAreaList">
           {editingAreas ? shownAreas.map((row,i)=>{
-            const list=detailMembersByArea[row.areaId];
+            const peers=shownAreas.filter(a=>a!==row&&a.areaId===row.areaId);
+            const list=detailMembersByArea[row.areaId]?.filter(m=>!peers.some(a=>a.ownerId===m.profile_id));
+            const canAdd=!!row.ownerId && !peers.some(a=>!a.ownerId) &&
+              !shownAreas.slice(i+1).some(a=>a.areaId===row.areaId) && list?.some(m=>m.profile_id!==row.ownerId);
+            const assign=(m?:AreaMember)=>changeOwner(detailDraft?.original.areaAssignments??[],row.areaId,m?.profile_id??"",m?.full_name??"");
             const valid=list?.some(m=>m.profile_id===row.ownerId);
-            const existing=detailDraft?.original.areaAssignments.some(a=>a.areaId===row.areaId);
+            const existing=detailDraft?.original.areaAssignments.some(a=>assignmentKey(a)===assignmentKey(row));
             const update=(changes:Partial<AreaAssignment>)=>stageAreas(shownAreas.map(a=>a===row?{...a,...changes}:a));
-            return <article className="requestAreaCard areaEditCard" key={row.areaId}>
+            return <article className="requestAreaCard areaEditCard" key={assignmentKey(row)}>
               <div className="areaEditBar">
                 <label><input type="radio" name="primaryAssignment" checked={row.isPrimary} disabled={detailSaving}
-                  aria-label={`Definir ${row.area} como principal`} onChange={()=>stageAreas(shownAreas.map(a=>({...a,isPrimary:a===row})))}/>
+                  aria-label={`Definir ${row.owner} de ${row.area} como principal`} onChange={()=>stageAreas(shownAreas.map(a=>({...a,isPrimary:a===row})))}/>
                   {row.isPrimary?"Área principal":"Definir como principal"}</label>
-                <button type="button" disabled={detailSaving||shownAreas.length===1} aria-label={`Remover ${row.area}`}
+                <button type="button" disabled={detailSaving||shownAreas.length===1} aria-label={`Remover ${row.owner} de ${row.area}`}
                   onClick={()=>removeArea(row)}>Remover</button>
               </div>
-              <label>Área {i+1}
+              <label>Área
                 <select value={row.areaId} disabled={detailSaving} onChange={e=>chooseArea(e.target.value,row)}>
                   <option value={row.areaId}>{row.area}</option>
                   {availableAreas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
@@ -2289,21 +2307,25 @@ export default function Home() {
               <label>Responsável
                 <select value={valid?row.ownerId:""} disabled={detailSaving||!list?.length} onChange={e=>{
                   const m=list?.find(person=>person.profile_id===e.target.value);
-                  if(m) update({ownerId:m.profile_id,owner:m.full_name});
+                  if(m) update(assign(m));
                 }}>
                   <option disabled value="">{!areas.some(a=>a.id===row.areaId)?"Área inativa. Substitua ou remova":!list?"Carregando…":list.length?"Selecione o responsável":"Sem integrantes ativos"}</option>
                   {list?.map(m=><option key={m.profile_id} value={m.profile_id}>{m.full_name}</option>)}
                 </select>
               </label>
+              {canAdd&&<button type="button" className="secondary" disabled={detailSaving} onClick={()=>{
+                const next={...row,...assign(),isPrimary:false};
+                stageAreas([...shownAreas.slice(0,i+1),next,...shownAreas.slice(i+1)]);
+              }}><Plus size={15}/> Adicionar responsável</button>}
               {isManager && existing ? <label>Status
                 <select disabled={detailSaving} value={row.status} onChange={e=>update({status:e.target.value as Status})}>
                   {Object.keys(statusToDb).map(s=><option key={s}>{s}</option>)}
                 </select></label>:<div><StatusBadge status={row.status}/></div>}
             </article>;
           }) : selected.areaAssignments.map(assignment=>{
-            const draftAssignment=detailDraft?.areaAssignments.find(item=>item.areaId===assignment.areaId)||assignment;
+            const draftAssignment=detailDraft?.areaAssignments.find(item=>assignmentKey(item)===assignmentKey(assignment))||assignment;
             const canEditAreaStatus=isManager||(assignment.ownerId===profile?.id&&selected.requesterId!==profile?.id);
-            return <article className="requestAreaCard" key={assignment.areaId}>
+            return <article className="requestAreaCard" key={assignmentKey(assignment)}>
               <div className="requestAreaCardHead">
                 <div className="requestAreaName">
                   <span className="requestAreaIcon"><Layers size={17}/></span>
@@ -2311,7 +2333,7 @@ export default function Home() {
                   {assignment.isPrimary&&<span className="requestPrimaryTag">Área principal</span>}
                 </div>
                 {detailEditing&&!areaClosed&&canEditAreaStatus ?
-                  <select className="scheduleSelect requestAreaStatusSelect" aria-label={`Status da área ${assignment.area}`} value={draftAssignment.status} onChange={e=>setDetailDraft(current=>current?{...current,areaAssignments:current.areaAssignments.map(item=>item.areaId===assignment.areaId?{...item,status:e.target.value as Status}:item)}:current)}>
+                  <select className="scheduleSelect requestAreaStatusSelect" aria-label={`Status de ${assignment.owner} em ${assignment.area}`} value={draftAssignment.status} onChange={e=>setDetailDraft(current=>current?{...current,areaAssignments:changeStatus(current.areaAssignments,assignment,e.target.value as Status)}:current)}>
                     {(["Recebida","Em análise","Aguardando aprovação","Em execução","Concluída","Cancelada"] as Status[]).map(s=><option key={s}>{s}</option>)}
                   </select> :
                   <StatusBadge status={assignment.status}/>}
@@ -2328,7 +2350,7 @@ export default function Home() {
             </article>;
           })}
         </div>
-        <div className="requestStatusNotice"><span><CheckCircle2 size={18}/></span>O status geral é atualizado automaticamente conforme o andamento das áreas responsáveis.</div>
+        <div className="requestStatusNotice"><span><CheckCircle2 size={18}/></span>A demanda é concluída quando todas as participações estiverem concluídas ou canceladas.</div>
       </section>
 
       {(isManager || selected.requesterId===profile?.id) &&
