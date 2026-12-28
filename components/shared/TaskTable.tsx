@@ -96,7 +96,7 @@ export default function TaskTable({
               </td>
 
               <td>
-                {task.areaAssignments.map((assignment) => assignment.area).join(" · ") || task.area}
+                {Array.from(new Set(task.areaAssignments.map((assignment) => assignment.area))).join(" · ") || task.area}
               </td>
 
               <td>
