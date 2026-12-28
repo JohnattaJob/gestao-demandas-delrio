@@ -121,3 +121,19 @@
 }
 .memberPermission .permissionAutomatic b { color: #3d2856; }
 .memberPermission .permissionUnavailable { font-size: 13px; color: #666579; }
+
+.drSettings dialog { max-height: 90dvh; overflow-y: auto; }
+.drSettings dialog select {
+  width: 100%; padding: 11px; background: white; color: var(--ink);
+  border: 1px solid #dbdce5; border-radius: 10px;
+}
+.drSettings .drOfflineAreas { min-width: 0; margin: 0; padding: 0; border: 0; }
+.drOfflineAreas legend { font-weight: 700; margin-bottom: 8px; }
+.drOfflineAreas > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr)); gap: 7px; }
+.drSettings dialog .drOfflineAreas label {
+  display: flex; align-items: center; border: 1px solid var(--line);
+  padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 400; cursor: pointer;
+}
+.drSettings dialog .drOfflineAreas label:has(:checked) { background: #faf7ff; border-color: #baa4df; }
+.drSettings dialog input[type=checkbox] { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--purple); }
+.drSettings .drOfflineTag { display: inline-block; color: #674399; background: #f4eefe; padding: 3px 7px; border-radius: 8px; }

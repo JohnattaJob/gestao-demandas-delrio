@@ -275,7 +275,7 @@ export default function Home() {
       const [areaResult, requestResult, memberResult, profileAreasResult, permissions] = await Promise.all([
         supabase.from("areas").select("id,name").eq("active",true).order("name"),
         supabase.from("requests").select("id,protocol,title,description,area_id,requester_id,owner_id,priority,status,due_date,created_at,completed_at,deleted_at, area:areas!requests_area_id_fkey(name), owner:profiles!requests_owner_id_fkey(full_name), requester:profiles!requests_requester_id_fkey(full_name), request_areas(area_id,owner_id,status,is_primary,completed_at,area:areas(name),owner:profiles(full_name))").is("deleted_at",null).order("created_at",{ascending:false}),
-        supabase.from("profiles").select("id,full_name,email,role,area_id,active,stock_manager").order("full_name"),
+        supabase.from("profiles").select("id,full_name,email,role,area_id,active,stock_manager,without_login").order("full_name"),
         supabase.from("profile_areas").select("profile_id,area_id"),
         supabase.from("settings_access").select("profile_id")
       ]);
@@ -1503,11 +1503,16 @@ export default function Home() {
       setMemberConfirmOpen(false);
       return;
     }
+    if (selectedMember.without_login && memberForm.active && !memberForm.area_ids.length) {
+      setMemberMessage("Vincule pelo menos uma área ao colaborador ativo.");
+      setMemberConfirmOpen(false);
+      return;
+    }
     setMemberSaving(true); setMemberMessage(""); setDataError("");
     const { error } = await supabase.rpc("admin_update_profile_areas", {
       target_profile: selectedMember.id,
       new_full_name: memberForm.full_name.trim(),
-      new_role: memberForm.role,
+      new_role: selectedMember.without_login ? "colaborador" : memberForm.role,
       new_area_ids: memberForm.area_ids,
       new_active: memberForm.active
     });
@@ -1517,33 +1522,35 @@ export default function Home() {
       return;
     }
 
-    const { error: stockPermissionError } = await supabase.rpc("admin_set_stock_permission", {
-      target_profile: selectedMember.id,
-      enabled: memberForm.role === "admin" ? false : memberForm.stock_manager
-    });
+    if (!selectedMember.without_login) {
+      const { error: stockPermissionError } = await supabase.rpc("admin_set_stock_permission", {
+        target_profile: selectedMember.id,
+        enabled: memberForm.role === "admin" ? false : memberForm.stock_manager
+      });
 
-    if (stockPermissionError) {
-      setMemberMessage(`O cadastro foi atualizado, mas não foi possível salvar a permissão de estoque: ${stockPermissionError.message}`);
-      if (session?.user) await loadData(session.user);
-      setMemberSaving(false);
-      return;
-    }
-
-    if (selectedMember.settings_access !== undefined &&
-        memberForm.settings_access !== selectedMember.settings_access) {
-      const table = supabase.from("settings_access");
-      const result = memberForm.settings_access
-        ? await table.insert({profile_id:selectedMember.id}).select("profile_id").single()
-        : await table.delete().eq("profile_id",selectedMember.id).select("profile_id").single();
-      if (result.error) {
-        setMemberMessage("Cadastro salvo, mas a alteração de acesso a Configurações não foi confirmada. Atualize a lista antes de tentar novamente.");
-        setMemberConfirmOpen(false);
+      if (stockPermissionError) {
+        setMemberMessage(`O cadastro foi atualizado, mas não foi possível salvar a permissão de estoque: ${stockPermissionError.message}`);
         if (session?.user) await loadData(session.user);
         setMemberSaving(false);
         return;
       }
+
+      if (selectedMember.settings_access !== undefined &&
+          memberForm.settings_access !== selectedMember.settings_access) {
+        const table = supabase.from("settings_access");
+        const result = memberForm.settings_access
+          ? await table.insert({profile_id:selectedMember.id}).select("profile_id").single()
+          : await table.delete().eq("profile_id",selectedMember.id).select("profile_id").single();
+        if (result.error) {
+          setMemberMessage("Cadastro salvo, mas a alteração de acesso a Configurações não foi confirmada. Atualize a lista antes de tentar novamente.");
+          setMemberConfirmOpen(false);
+          if (session?.user) await loadData(session.user);
+          setMemberSaving(false);
+          return;
+        }
+      }
     }
-    setMemberMessage("Cadastro e permissão atualizados com sucesso.");
+    setMemberMessage("Cadastro atualizado com sucesso.");
     if (session?.user) await loadData(session.user);
     setMemberConfirmOpen(false);
     setMemberEditing(false);
@@ -2143,9 +2150,9 @@ export default function Home() {
     {!formAreaIds.length&&<div style={{padding:18,border:"1px dashed #d5d9e3",borderRadius:12,color:"#667085",fontSize:13}}>Nenhuma área adicionada. Clique em “Adicionar área” para começar.</div>}
   </div>
 </div><label>Prioridade<select value={form.priority} onChange={e=>setForm({...form,priority:e.target.value as Priority})}>{(["Baixa","Média","Alta","Urgente"] as Priority[]).map(p=><option key={p}>{p}</option>)}</select><small>Defina a prioridade da demanda.</small></label><label>Prazo de entrega<input type="date" value={form.due} onChange={e=>setForm({...form,due:e.target.value})}/></label><label className="full">Descrição<textarea rows={4} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Descreva o que precisa ser realizado..."/></label></div><div className="modalActions"><button className="secondary" onClick={()=>setShowNew(false)}>Cancelar</button><button className="primary" onClick={createTask} disabled={saving||!form.title.trim()||!form.due||!formAreaIds.length||formAreaIds.some(id=>!(formMembersByArea[id]||[]).length)||formAreaIds.some(id=>(formMembersByArea[id]||[]).length>1&&!formOwners[id])}>{saving?"Salvando...":"Criar demanda"}</button></div></div></div>}
-    {selectedMember&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedMember(null)}}><div className="modal teamMemberModal"><div className="modalHead"><div><p className="eyebrow">GESTÃO DA EQUIPE</p><h2>{selectedMember.full_name}</h2><p>{selectedMember.email||"E-mail não informado"}</p></div><button className="iconButton" onClick={()=>setSelectedMember(null)}><X/></button></div>
-      {profile?.role==="admin"?<><div className="formGrid"><label className="full">Nome completo<input value={memberForm.full_name} disabled={!memberEditing} onChange={e=>setMemberForm({...memberForm,full_name:e.target.value})}/></label><label>Perfil de acesso<select value={memberForm.role} disabled={!memberEditing || profile.id===selectedMember.id} onChange={e=>setMemberForm({...memberForm,role:e.target.value as Profile["role"],settings_access:e.target.value==="admin"?false:memberForm.settings_access})}><option value="colaborador">Colaborador</option><option value="gestor">Gestor</option><option value="admin">Administrador</option></select></label><label>Situação<select value={memberForm.active?"true":"false"} disabled={!memberEditing || profile.id===selectedMember.id} onChange={e=>setMemberForm({...memberForm,active:e.target.value==="true"})}><option value="true">Ativo</option><option value="false">Inativo</option></select></label></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,420px),1fr))",gap:16,marginTop:16,alignItems:"stretch"}}><section style={{minWidth:0,padding:18,border:"1px solid #e3e5ed",borderRadius:14,background:memberEditing?"#fff":"#fafafd",opacity:memberEditing?1:.88}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12,flexWrap:"wrap",marginBottom:14}}><div><b style={{display:"block",fontSize:14,color:"#252238"}}>Áreas vinculadas</b><small style={{display:"block",marginTop:4,color:"#777487"}}>Defina em quais áreas este colaborador poderá atuar.</small></div><span style={{padding:"5px 10px",borderRadius:20,background:"#f3edfb",color:"#7020c5",fontSize:12,fontWeight:700}}>{memberForm.area_ids.length} selecionada(s)</span></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10}}>{areas.map(a=><label key={a.id} style={{display:"flex",alignItems:"center",gap:11,minHeight:44,padding:"9px 12px",border:memberForm.area_ids.includes(a.id)?"1px solid #c9afe8":"1px solid #e7e8ee",borderRadius:10,background:memberForm.area_ids.includes(a.id)?"#faf7ff":"#fff",fontWeight:500,color:"#383548",cursor:memberEditing?"pointer":"default",transition:"background .15s,border-color .15s"}}><input type="checkbox" disabled={!memberEditing} checked={memberForm.area_ids.includes(a.id)} onChange={e=>setMemberForm(old=>({...old,area_ids:e.target.checked?[...old.area_ids,a.id]:old.area_ids.filter(id=>id!==a.id)}))} style={{width:17,height:17,margin:0,accentColor:"#7a1bd8",flexShrink:0}}/><span>{a.name}</span></label>)}</div><small style={{display:"block",marginTop:11,color:"#777487"}}>É possível vincular o colaborador a mais de uma área.</small></section>
-          <PermissionCard
+    {selectedMember&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedMember(null)}}><div className="modal teamMemberModal"><div className="modalHead"><div><p className="eyebrow">GESTÃO DA EQUIPE</p><h2>{selectedMember.full_name}</h2><p>{selectedMember.without_login ? "Sem acesso ao sistema" : selectedMember.email||"E-mail não informado"}</p></div><button className="iconButton" onClick={()=>setSelectedMember(null)}><X/></button></div>
+      {profile?.role==="admin"?<><div className="formGrid"><label className="full">Nome completo<input value={memberForm.full_name} disabled={!memberEditing} onChange={e=>setMemberForm({...memberForm,full_name:e.target.value})}/></label>{!selectedMember.without_login && <label>Perfil de acesso<select value={memberForm.role} disabled={!memberEditing || profile.id===selectedMember.id} onChange={e=>setMemberForm({...memberForm,role:e.target.value as Profile["role"],settings_access:e.target.value==="admin"?false:memberForm.settings_access})}><option value="colaborador">Colaborador</option><option value="gestor">Gestor</option><option value="admin">Administrador</option></select></label>}<label>Situação<select value={memberForm.active?"true":"false"} disabled={!memberEditing || profile.id===selectedMember.id} onChange={e=>setMemberForm({...memberForm,active:e.target.value==="true"})}><option value="true">Ativo</option><option value="false">Inativo</option></select></label></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,420px),1fr))",gap:16,marginTop:16,alignItems:"stretch"}}><section style={{minWidth:0,padding:18,border:"1px solid #e3e5ed",borderRadius:14,background:memberEditing?"#fff":"#fafafd",opacity:memberEditing?1:.88}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12,flexWrap:"wrap",marginBottom:14}}><div><b style={{display:"block",fontSize:14,color:"#252238"}}>Áreas vinculadas</b><small style={{display:"block",marginTop:4,color:"#777487"}}>Defina em quais áreas este colaborador poderá atuar.</small></div><span style={{padding:"5px 10px",borderRadius:20,background:"#f3edfb",color:"#7020c5",fontSize:12,fontWeight:700}}>{memberForm.area_ids.length} selecionada(s)</span></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10}}>{areas.map(a=><label key={a.id} style={{display:"flex",alignItems:"center",gap:11,minHeight:44,padding:"9px 12px",border:memberForm.area_ids.includes(a.id)?"1px solid #c9afe8":"1px solid #e7e8ee",borderRadius:10,background:memberForm.area_ids.includes(a.id)?"#faf7ff":"#fff",fontWeight:500,color:"#383548",cursor:memberEditing?"pointer":"default",transition:"background .15s,border-color .15s"}}><input type="checkbox" disabled={!memberEditing} checked={memberForm.area_ids.includes(a.id)} onChange={e=>setMemberForm(old=>({...old,area_ids:e.target.checked?[...old.area_ids,a.id]:old.area_ids.filter(id=>id!==a.id)}))} style={{width:17,height:17,margin:0,accentColor:"#7a1bd8",flexShrink:0}}/><span>{a.name}</span></label>)}</div><small style={{display:"block",marginTop:11,color:"#777487"}}>É possível vincular o colaborador a mais de uma área.</small></section>
+          {!selectedMember.without_login && <PermissionCard
             title="Permissão de estoque"
             description="Controle o acesso às operações de estoque independentemente das áreas vinculadas."
             label="Gerenciar Estoque"
@@ -2155,9 +2162,9 @@ export default function Home() {
             editing={memberEditing}
             checked={memberForm.stock_manager}
             onChange={checked => setMemberForm(old => ({...old, stock_manager: checked}))}
-          />
+          />}
         </div>
-        <PermissionCard
+        {!selectedMember.without_login && <PermissionCard
           title="Acesso a Configurações"
           description="A gestão de colaboradores é exclusiva dos administradores."
           label="Exibir Configurações"
@@ -2171,8 +2178,8 @@ export default function Home() {
           disabled={memberSaving || memberConfirmOpen}
           checked={memberForm.settings_access}
           onChange={checked => setMemberForm(old => ({...old, settings_access: checked}))}
-        />
-        {memberMessage&&<div className="errorBox" style={{marginTop:14}}>{memberMessage}</div>}<div className="modalActions">{!memberEditing?<><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button><button className="primary" onClick={()=>{setMemberMessage("");setMemberEditing(true)}}><Users size={15}/> Editar cadastro</button></>:<><button className="secondary" onClick={()=>{setMemberForm({full_name:selectedMember.full_name,role:selectedMember.role,area_ids:selectedMember.area_ids||[],active:selectedMember.active,stock_manager:selectedMember.stock_manager===true,settings_access:selectedMember.settings_access===true});setMemberEditing(false);setMemberConfirmOpen(false);setMemberMessage("");}}>Cancelar edição</button><button className="primary" onClick={()=>setMemberConfirmOpen(true)} disabled={memberSaving||!memberForm.full_name.trim()}>Revisar alterações</button></>}</div>{memberConfirmOpen&&<div style={{marginTop:16,padding:16,border:"1px solid #d9c5f0",background:"#fbf8ff",borderRadius:12}}><b style={{color:"#54218a"}}>Confirmar alterações do colaborador?</b><p style={{margin:"7px 0 12px",fontSize:13,color:"#5f5b6b"}}>Confira os dados antes de salvar. Nenhuma alteração será aplicada até sua confirmação.</p><div style={{display:"grid",gap:6,marginBottom:14,fontSize:13,color:"#454253"}}>{memberForm.full_name!==selectedMember.full_name&&<div><b>Nome:</b> {selectedMember.full_name} → {memberForm.full_name}</div>}{memberForm.role!==selectedMember.role&&<div><b>Perfil:</b> {selectedMember.role} → {memberForm.role}</div>}{memberForm.active!==selectedMember.active&&<div><b>Situação:</b> {selectedMember.active?"Ativo":"Inativo"} → {memberForm.active?"Ativo":"Inativo"}</div>}{JSON.stringify([...memberForm.area_ids].sort())!==JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<div><b>Áreas vinculadas:</b> {areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"} → {areas.filter(a=>memberForm.area_ids.includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"}</div>}{memberForm.stock_manager!==(selectedMember.stock_manager===true)&&<div><b>Permissão de estoque:</b> {selectedMember.stock_manager?"Habilitada":"Desabilitada"} → {memberForm.stock_manager?"Habilitada":"Desabilitada"}</div>}{memberForm.settings_access!==(selectedMember.settings_access===true)&&<div>Acesso a Configurações → {memberForm.settings_access?"Permitido":"Removido"}</div>}{memberForm.settings_access===(selectedMember.settings_access===true)&&memberForm.full_name===selectedMember.full_name&&memberForm.role===selectedMember.role&&memberForm.active===selectedMember.active&&memberForm.stock_manager===(selectedMember.stock_manager===true)&&JSON.stringify([...memberForm.area_ids].sort())===JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<span>Nenhuma alteração foi realizada.</span>}</div><div className="modalActions" style={{marginTop:0}}><button className="secondary" onClick={()=>setMemberConfirmOpen(false)} disabled={memberSaving}>Voltar e revisar</button><button className="primary" onClick={()=>void saveMember()} disabled={memberSaving||!memberForm.full_name.trim()}>{memberSaving?"Salvando...":"Confirmar e salvar"}</button></div></div>}</>:<><div className="detailGrid"><div><small>Nome completo</small><b>{selectedMember.full_name}</b></div><div><small>E-mail</small><b>{selectedMember.email||"Não informado"}</b></div><div><small>Perfil de acesso</small><b>{selectedMember.role==="admin"?"Administrador":selectedMember.role==="gestor"?"Gestor":"Colaborador"}</b></div><div><small>Situação</small><b>{selectedMember.active?"Ativo":"Inativo"}</b></div><div><small>Áreas vinculadas</small><b>{(selectedMember.area_ids||[]).length ? areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(" · ") : "Não definidas"}</b></div><div><small>Permissão de estoque</small><b>{selectedMember.role==="admin"?"Acesso automático":selectedMember.stock_manager?"Gerencia estoque":"Sem permissão"}</b></div></div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button></div></>}
+        />}
+        {memberMessage&&<div className="errorBox" style={{marginTop:14}}>{memberMessage}</div>}<div className="modalActions">{!memberEditing?<><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button><button className="primary" onClick={()=>{setMemberMessage("");setMemberEditing(true)}}><Users size={15}/> Editar cadastro</button></>:<><button className="secondary" onClick={()=>{setMemberForm({full_name:selectedMember.full_name,role:selectedMember.role,area_ids:selectedMember.area_ids||[],active:selectedMember.active,stock_manager:selectedMember.stock_manager===true,settings_access:selectedMember.settings_access===true});setMemberEditing(false);setMemberConfirmOpen(false);setMemberMessage("");}}>Cancelar edição</button><button className="primary" onClick={()=>setMemberConfirmOpen(true)} disabled={memberSaving||!memberForm.full_name.trim()}>Revisar alterações</button></>}</div>{memberConfirmOpen&&<div style={{marginTop:16,padding:16,border:"1px solid #d9c5f0",background:"#fbf8ff",borderRadius:12}}><b style={{color:"#54218a"}}>Confirmar alterações do colaborador?</b><p style={{margin:"7px 0 12px",fontSize:13,color:"#5f5b6b"}}>Confira os dados antes de salvar. Nenhuma alteração será aplicada até sua confirmação.</p><div style={{display:"grid",gap:6,marginBottom:14,fontSize:13,color:"#454253"}}>{memberForm.full_name!==selectedMember.full_name&&<div><b>Nome:</b> {selectedMember.full_name} → {memberForm.full_name}</div>}{memberForm.role!==selectedMember.role&&<div><b>Perfil:</b> {selectedMember.role} → {memberForm.role}</div>}{memberForm.active!==selectedMember.active&&<div><b>Situação:</b> {selectedMember.active?"Ativo":"Inativo"} → {memberForm.active?"Ativo":"Inativo"}</div>}{JSON.stringify([...memberForm.area_ids].sort())!==JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<div><b>Áreas vinculadas:</b> {areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"} → {areas.filter(a=>memberForm.area_ids.includes(a.id)).map(a=>a.name).join(", ")||"Nenhuma"}</div>}{memberForm.stock_manager!==(selectedMember.stock_manager===true)&&<div><b>Permissão de estoque:</b> {selectedMember.stock_manager?"Habilitada":"Desabilitada"} → {memberForm.stock_manager?"Habilitada":"Desabilitada"}</div>}{memberForm.settings_access!==(selectedMember.settings_access===true)&&<div>Acesso a Configurações → {memberForm.settings_access?"Permitido":"Removido"}</div>}{memberForm.settings_access===(selectedMember.settings_access===true)&&memberForm.full_name===selectedMember.full_name&&memberForm.role===selectedMember.role&&memberForm.active===selectedMember.active&&memberForm.stock_manager===(selectedMember.stock_manager===true)&&JSON.stringify([...memberForm.area_ids].sort())===JSON.stringify([...(selectedMember.area_ids||[])].sort())&&<span>Nenhuma alteração foi realizada.</span>}</div><div className="modalActions" style={{marginTop:0}}><button className="secondary" onClick={()=>setMemberConfirmOpen(false)} disabled={memberSaving}>Voltar e revisar</button><button className="primary" onClick={()=>void saveMember()} disabled={memberSaving||!memberForm.full_name.trim()}>{memberSaving?"Salvando...":"Confirmar e salvar"}</button></div></div>}</>:<><div className="detailGrid"><div><small>Nome completo</small><b>{selectedMember.full_name}</b></div><div><small>E-mail</small><b>{selectedMember.without_login ? "Sem acesso" : selectedMember.email||"Não informado"}</b></div><div><small>Perfil de acesso</small><b>{selectedMember.role==="admin"?"Administrador":selectedMember.role==="gestor"?"Gestor":"Colaborador"}</b></div><div><small>Situação</small><b>{selectedMember.active?"Ativo":"Inativo"}</b></div><div><small>Áreas vinculadas</small><b>{(selectedMember.area_ids||[]).length ? areas.filter(a=>(selectedMember.area_ids||[]).includes(a.id)).map(a=>a.name).join(" · ") : "Não definidas"}</b></div><div><small>Permissão de estoque</small><b>{selectedMember.role==="admin"?"Acesso automático":selectedMember.stock_manager?"Gerencia estoque":"Sem permissão"}</b></div></div><div className="modalActions"><button className="secondary" onClick={()=>setSelectedMember(null)}>Fechar</button></div></>}
       <div className="panel" style={{marginTop:22}}>
         <div className="panelHead"><div><h3>Demandas atribuídas</h3><p>Acompanhamento das atividades sob responsabilidade de {selectedMember.full_name}.</p></div><span className="muted">{selectedMemberTasks.length} demanda(s)</span></div>
         <DemandSummary metrics={memberMetrics} />

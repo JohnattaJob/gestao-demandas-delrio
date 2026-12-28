@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { KeyRound, Layers, RefreshCw, Search, UserPlus, Users, UserRound, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { Area, Profile } from "@/types";
+import { offlineProfileArgs } from "@/lib/offlineProfile";
 import "./gestao.css";
 
 type Props = {
@@ -24,6 +25,7 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
   const [action, setAction] = useState<Action>(null);
+  const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({ text: "", error: false });
   const admin = profile?.active && profile.role === "admin";
@@ -43,6 +45,7 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
   );
   function open(next: Action) {
     setFeedback({text:"", error:false});
+    setOffline(false);
     setAction(next);
   }
 
@@ -56,7 +59,14 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
     setFeedback({text:"", error:false});
     try {
       let text: string;
-      if (action !== "invite" && action.id === profile.id) {
+      if (action === "invite" && offline) {
+        if (!admin) throw new Error("Acesso restrito à administração.");
+        const args = offlineProfileArgs(name, form.getAll("areas").map(String), form.get("active") === "true");
+        const { data, error } = await supabase.rpc("admin_create_offline_profile", args);
+        if (error?.code === "23505") throw new Error("Já existe um cadastro com esse nome e essas áreas. Confira também os inativos.");
+        if (error || !data) throw new Error("Cadastro não confirmado. Atualize a lista e confira as áreas antes de tentar novamente.");
+        text = "Colaborador cadastrado sem acesso ao sistema. Nenhum convite foi enviado.";
+      } else if (action !== "invite" && action.id === profile.id) {
         if (!profile.email) throw new Error("E-mail indisponível.");
         const { error } = await supabase.auth.resetPasswordForEmail(profile.email, {
           redirectTo: window.location.origin + "/",
@@ -77,7 +87,7 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
         text = data.message;
       }
       if (action === "invite") {
-        setSearch(email);
+        setSearch(offline ? name : email);
         setRole("");
         setStatus("");
         await onRefresh();
@@ -160,7 +170,7 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
             <div className="drPerson" role="cell">
               <span className="userAvatar" aria-hidden="true">{initials}</span>
               <div><strong>{m.full_name}</strong>{own && <span className="drYou">Você</span>}
-                <small>{m.email || "Sem e-mail"}</small>
+                {m.without_login ? <small className="drOfflineTag">Sem acesso</small> : <small>{m.email || "Sem e-mail"}</small>}
               </div>
             </div>
             <div role="cell" data-title="Perfil">{roles[m.role]}</div>
@@ -170,9 +180,10 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
               <span className={m.active ? "drActive" : "drInactive"}>{m.active ? "Ativo" : "Inativo"}</span>
             </div>
             <div className="drButtons" role="cell">
-              <button className="secondary" aria-label={"Editar acesso de " + m.full_name} onClick={()=>onEdit(m)}>Editar acesso</button>
-              <button className="secondary drSquare" title={passwordLabel} aria-label={passwordLabel}
-                disabled={!m.active || !m.email || busy} onClick={()=>open(m)}><KeyRound size={15}/></button>
+              <button className="secondary" aria-label={(m.without_login ? "Editar cadastro de " : "Editar acesso de ") + m.full_name}
+                onClick={()=>onEdit(m)}>{m.without_login ? "Editar cadastro" : "Editar acesso"}</button>
+              {!m.without_login && <button className="secondary drSquare" title={passwordLabel} aria-label={passwordLabel}
+                disabled={!m.active || !m.email || busy} onClick={()=>open(m)}><KeyRound size={15}/></button>}
             </div>
           </div>;
         })}
@@ -193,14 +204,33 @@ export default function Configuracoes({ areas, members, profile, onEdit, onRefre
           <button type="button" className="iconButton" disabled={busy} onClick={()=>open(null)} aria-label="Fechar"><X size={18}/></button>
         </div>
         {action==="invite" ? <>
-          <p>O convite permite definir a senha de primeiro acesso. O perfil inicial será Colaborador. Após o envio, use Editar acesso para atribuir áreas e permissões.</p>
+          <label>Tipo de cadastro
+            <select value={offline ? "offline" : "invite"} disabled={busy}
+              onChange={e=>{setOffline(e.target.value==="offline");setFeedback({text:"",error:false});}}>
+              <option value="invite">Com acesso ao sistema</option>
+              <option value="offline">Sem acesso ao sistema</option>
+            </select>
+          </label>
+          {offline ? <p>Este colaborador poderá ser responsável por demandas nas áreas selecionadas. Não terá login nem receberá convites ou notificações.</p>
+            : <p>O convite permite definir a senha de primeiro acesso. O perfil inicial será Colaborador. Após o envio, use Editar acesso para atribuir áreas e permissões.</p>}
           <label>Nome completo<input name="name" required minLength={2} maxLength={100} autoComplete="off"/></label>
-          <label>E-mail de acesso<input name="email" type="email" required maxLength={254} autoComplete="off"/></label>
+          {offline ? <>
+            <fieldset className="drOfflineAreas" disabled={busy}>
+              <legend>Áreas vinculadas</legend>
+              <div>{areas.map(area => <label key={area.id}>
+                <input type="checkbox" name="areas" value={area.id}/>{area.name}
+              </label>)}</div>
+              <small>Selecione pelo menos uma área.</small>
+            </fieldset>
+            <label>Situação<select name="active" defaultValue="true" disabled={busy}>
+              <option value="true">Ativo</option><option value="false">Inativo</option>
+            </select></label>
+          </> : <label>E-mail de acesso<input name="email" type="email" required maxLength={254} autoComplete="off"/></label>}
         </> : <p>Enviar um link para <strong>{action.email}</strong>? A senha atual continua válida até que o titular escolha outra.</p>}
         {message}
         <div className="drButtons">
           <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Cancelar</button>
-          <button type="submit" className="primary" disabled={busy}>{busy ? "Enviando…" : action==="invite" ? "Enviar convite" : "Enviar link"}</button>
+          <button type="submit" className="primary" disabled={busy}>{busy ? "Aguarde…" : action==="invite" ? (offline ? "Cadastrar colaborador" : "Enviar convite") : "Enviar link"}</button>
         </div>
       </form>
     </dialog>}
