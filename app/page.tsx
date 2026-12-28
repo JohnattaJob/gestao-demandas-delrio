@@ -237,11 +237,12 @@ export default function Home() {
   const [auditEndDate,setAuditEndDate] = useState("");
   const [selectedAuditLog,setSelectedAuditLog] = useState<AuditLog|null>(null);
   const [listPagination,setListPagination] = useState<Record<string,{page:number;pageSize:number}>>({});
-  const getPagination = (key:string,total:number) => { const current=listPagination[key]||{page:1,pageSize:10}; const totalPages=Math.max(1,Math.ceil(total/current.pageSize)); const page=Math.min(current.page,totalPages); return {page,pageSize:current.pageSize,total,totalPages}; };
+  const defaultPageSize = (key:string) => key === "materials" ? 12 : 10;
+  const getPagination = (key:string,total:number) => { const current=listPagination[key]||{page:1,pageSize:defaultPageSize(key)}; const totalPages=Math.max(1,Math.ceil(total/current.pageSize)); const page=Math.min(current.page,totalPages); return {page,pageSize:current.pageSize,total,totalPages}; };
   const pageItems = <T,>(key:string,items:T[]) => { const {page,pageSize}=getPagination(key,items.length); return items.slice((page-1)*pageSize,page*pageSize); };
-  const setListPage = (key:string,page:number) => setListPagination(old=>({...old,[key]:{...(old[key]||{page:1,pageSize:10}),page}}));
+  const setListPage = (key:string,page:number) => setListPagination(old=>({...old,[key]:{...(old[key]||{page:1,pageSize:defaultPageSize(key)}),page}}));
   const setListPageSize = (key:string,pageSize:number) => setListPagination(old=>({...old,[key]:{page:1,pageSize}}));
-  const paginationProps = (key:string,total:number) => ({...getPagination(key,total),onPageChange:(page:number)=>setListPage(key,page),onPageSizeChange:(size:number)=>setListPageSize(key,size)});
+  const paginationProps = (key:string,total:number) => ({...getPagination(key,total),defaultPageSize:defaultPageSize(key),onPageChange:(page:number)=>setListPage(key,page),onPageSizeChange:(size:number)=>setListPageSize(key,size)});
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); setLoginError("As variáveis do Supabase não foram encontradas. Confira o arquivo .env.local e reinicie o servidor."); return; }
