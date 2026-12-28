@@ -3,6 +3,7 @@ savepoint owners_test;
 do $test$
 declare
   adm uuid;
+  members uuid[];
   first_id uuid;
   second_id uuid;
   area uuid;
@@ -13,10 +14,27 @@ declare
   progress jsonb;
   partial_result jsonb;
 begin
-  select id into strict adm from public.profiles where email='admin@example.test' and role='admin' and active;
-  select id into strict first_id from public.profiles where email='comum@example.test' and role='colaborador' and active;
-  select id into strict second_id from public.profiles where email='delegado@example.test' and role='colaborador' and active;
-  select id into strict area from public.areas where active order by name limit 1;
+  -- O e-mail de acesso fica em auth.users. Perfis sem login não podem
+  -- simular a troca de sessão nem receber as notificações deste ensaio.
+  select p.id into adm
+    from public.profiles p join auth.users u on u.id=p.auth_user_id
+    where p.active and p.role='admin' and u.email like '%@example.test'
+    order by p.id limit 1;
+  if adm is null then
+    raise exception 'Ensaio requer um administrador ativo com login de teste.';
+  end if;
+  members:=array(
+    select p.id from public.profiles p join auth.users u on u.id=p.auth_user_id
+    where p.active and p.role='colaborador' and u.email like '%@example.test'
+    order by p.id limit 2
+  );
+  if cardinality(members)<2 then
+    raise exception 'Ensaio requer dois colaboradores ativos com login de teste. Encontrados: %.',cardinality(members);
+  end if;
+  first_id:=members[1];
+  second_id:=members[2];
+  select id into area from public.areas where active order by name,id limit 1;
+  if area is null then raise exception 'Ensaio requer uma área ativa.'; end if;
   perform set_config('request.jwt.claim.sub',adm::text,true);
   perform public.admin_update_profile_areas(first_id,'Teste Rafael','colaborador',array[area],true);
   perform public.admin_update_profile_areas(second_id,'Teste Bianca','colaborador',array[area],true);
