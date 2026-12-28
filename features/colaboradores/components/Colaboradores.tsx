@@ -64,7 +64,7 @@ export default function Colaboradores({
                 {m.full_name.split(" ").map((x) => x[0]).slice(0, 2).join("")}
               </div>
               <b>{m.full_name}</b>
-              <small>{m.email || "Sem e-mail"}</small>
+              <small>{m.without_login ? "Sem acesso" : m.email || "Sem e-mail"}</small>
               <small>
                 {m.role === "admin"
                   ? "Administrador"

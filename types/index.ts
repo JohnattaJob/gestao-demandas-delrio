@@ -14,6 +14,7 @@ export type Area = {
 };
 
 export type Profile = {
+  without_login?: boolean;
   id: string;
   full_name: string;
   email: string | null;
