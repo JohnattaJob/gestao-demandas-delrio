@@ -1,6 +1,7 @@
 ﻿type PaginationProps = {
   page: number;
   pageSize: number;
+  defaultPageSize?: number;
   total: number;
   totalPages: number;
   onPageChange: (page: number) => void;
@@ -10,12 +11,13 @@
 export default function Pagination({
   page,
   pageSize,
+  defaultPageSize = 10,
   total,
   totalPages,
   onPageChange,
   onPageSizeChange,
 }: PaginationProps) {
-  if (total <= 10 && pageSize === 10) return null;
+  if (total <= defaultPageSize && pageSize === defaultPageSize) return null;
 
   const start = total ? (page - 1) * pageSize + 1 : 0;
   const end = Math.min(page * pageSize, total);
@@ -43,7 +45,7 @@ export default function Pagination({
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
           >
-            <option value={10}>10</option>
+            <option value={defaultPageSize}>{defaultPageSize}</option>
             <option value={20}>20</option>
             <option value={50}>50</option>
           </select>
